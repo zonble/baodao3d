@@ -1,4 +1,5 @@
 import { paint } from "./mesh.js?v=2";
+import { isEntityVisible } from "./gameplayRules.js";
 import * as models from "./models.js";
 // Game Entities for 寶島風情畫
 import { sounds } from './audio.js';
@@ -50,6 +51,37 @@ export class Particle {
   }
 }
 
+export class Shard extends Particle {
+  draw(ctx, camX) {
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, this.life / this.maxLife);
+    ctx.translate(this.x - camX, this.y);
+    ctx.rotate(Math.atan2(this.vy, this.vx) + this.life * 8);
+    ctx.fillStyle = this.color;
+    ctx.beginPath();
+    ctx.moveTo(this.size, 0);
+    ctx.lineTo(-this.size, -this.size * .28);
+    ctx.lineTo(-this.size * .55, this.size * .43);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+export class Shockwave extends Particle {
+  draw(ctx, camX) {
+    const remaining = Math.max(0, this.life / this.maxLife);
+    ctx.save();
+    ctx.globalAlpha = remaining * .75;
+    ctx.strokeStyle = this.color;
+    ctx.lineWidth = 1 + remaining * 4;
+    ctx.beginPath();
+    ctx.arc(this.x - camX, this.y, 4 + this.size * (1 - remaining ** 2), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 // Bullets
 export class Bullet {
   constructor(x, y, vx, vy, isEnemy = false, damage = 1, type = 'normal') {
@@ -67,7 +99,7 @@ export class Bullet {
     this.trailTimer = 0;
   }
 
-  update(dt, particles, target = null) {
+  update(dt, particles, target = this.target) {
     this.life -= dt;
     if (this.life <= 0) {
       this.alive = false;
@@ -492,10 +524,11 @@ export class Player {
     this.shield = 3;
     this.bombs = 2;
     this.weaponLevel = 1;
-    this.maxWeaponLevel = 4;
+    this.maxWeaponLevel = 5;
     this.shootTimer = 0;
     this.shootCooldown = 0.14;
     this.invulnerableTimer = 2.0;
+    this.respawnProgress = null;
     this.alive = true;
     this.score = 0;
     this.flameTimer = 0;
@@ -510,8 +543,28 @@ export class Player {
     };
   }
 
+  get respawning() {
+    return this.respawnProgress !== null;
+  }
+
   update(dt, input, camX, viewW, viewH, particles, bullets, enemies, viewportBounds = null) {
     if (!this.alive) return;
+
+    if (this.respawning) {
+      const progress = Math.min(1, this.respawnProgress + dt / 0.65);
+      const startX = camX - this.w - 16;
+      const endX = (viewportBounds?.minX ?? camX + 10) + 56;
+      const easing = 1 - (1 - progress) ** 2;
+      this.x = startX + (endX - startX) * easing;
+      this.y = Math.max(viewportBounds?.minY ?? 10,
+        Math.min(this.y, (viewportBounds?.maxY ?? viewH - 10) - this.h));
+      this.respawnProgress = progress;
+      if (progress === 1) {
+        this.respawnProgress = null;
+        this.invulnerableTimer = 5;
+      }
+      return;
+    }
 
     if (this.invulnerableTimer > 0) {
       this.invulnerableTimer -= dt;
@@ -561,7 +614,7 @@ export class Player {
     // Shooting
     this.shootTimer -= dt;
     if (input.shoot && this.shootTimer <= 0) {
-      this.shoot(bullets, enemies);
+      this.shoot(bullets, enemies.filter(enemy => isEntityVisible(enemy, camX, viewW)));
       this.shootTimer = this.shootCooldown;
     }
   }
@@ -576,47 +629,53 @@ export class Player {
     } else if (this.weaponLevel === 2) {
       bullets.push(new Bullet(gunX, gunY - 7, 650, 0, false, 1));
       bullets.push(new Bullet(gunX, gunY + 7, 650, 0, false, 1));
-    } else if (this.weaponLevel === 3) {
-      bullets.push(new Bullet(gunX, gunY, 650, 0, false, 1));
+    } else {
+      const hasMissile = this.weaponLevel >= 4;
+      bullets.push(new Bullet(gunX, gunY, 650, 0, false, hasMissile ? 2 : 1));
       bullets.push(new Bullet(gunX, gunY - 8, 630, -90, false, 1, 'spread'));
       bullets.push(new Bullet(gunX, gunY + 8, 630, 90, false, 1, 'spread'));
-    } else {
-      // Level 4: Heavy dual lasers + Homing micro missile
-      bullets.push(new Bullet(gunX, gunY - 7, 700, 0, false, 1.5));
-      bullets.push(new Bullet(gunX, gunY + 7, 700, 0, false, 1.5));
+      if (!hasMissile) return;
 
-      // Find nearest alive enemy ahead
-      let nearest = null;
-      let minDist = 9999;
+      const missile = new Bullet(gunX, gunY, 500, 0, false, 2, 'missile');
+      let minDist = Infinity;
       for (const e of enemies) {
-        if (e.alive && e.x > this.x) {
-          const d = Math.hypot(e.x - this.x, e.y - this.y);
-          if (d < minDist) {
-            minDist = d;
-            nearest = e;
-          }
+        const targetX = e.x + e.w / 2;
+        if (!e.alive || targetX <= gunX) continue;
+        const distance = Math.hypot(targetX - gunX, e.y + e.h / 2 - gunY);
+        if (distance < minDist) {
+          minDist = distance;
+          missile.target = e;
         }
       }
-      bullets.push(new Bullet(this.x + 10, gunY - 14, 400, -150, false, 2, 'missile'));
-      if (nearest) bullets[bullets.length - 1].target = nearest;
+      bullets.push(missile);
+      if (this.weaponLevel >= 5) {
+        bullets.push(new Bullet(this.x, gunY, -650, 0, false, 1));
+      }
     }
   }
 
   takeDamage(amount = 1, particles) {
-    if (this.invulnerableTimer > 0 || !this.alive) return false;
+    if (this.respawning || this.invulnerableTimer > 0 || !this.alive) return false;
 
     this.shield -= amount;
-    sounds.playHit();
+    const broken = this.shield <= 0;
+    if (broken) {
+      sounds.playShieldBreak();
+      particles.push(new Shockwave(this.x + this.w / 2, this.y + this.h / 2,
+        0, 0, '#9dffff', 88, .42));
+    } else {
+      sounds.playHit();
+    }
 
     // Damage particles
-    for (let i = 0; i < 15; i++) {
-      particles.push(new Particle(
+    for (let i = 0; i < (broken ? 22 : 9); i++) {
+      particles.push(new Shard(
         this.x + this.w / 2,
         this.y + this.h / 2,
         (Math.random() - 0.5) * 200,
         (Math.random() - 0.5) * 200,
-        '#ff4757',
-        4,
+        broken ? ['#aaffff', '#5ae4f7', '#ffffff'][i % 3] : '#ff754e',
+        broken ? 7 : 4,
         0.4
       ));
     }
@@ -632,7 +691,9 @@ export class Player {
         // Reset shield and weapon downgrade slightly
         this.shield = this.maxShield;
         this.weaponLevel = Math.max(1, this.weaponLevel - 1);
-        this.invulnerableTimer = 2.5;
+        this.vx = 0;
+        this.vy = 0;
+        this.respawnProgress = 0;
       }
     } else {
       this.invulnerableTimer = 1.2;
@@ -641,7 +702,8 @@ export class Player {
   }
 
   draw(ctx, camX) {
-    if (!this.alive || (this.invulnerableTimer > 0 && Math.floor(Date.now() / 80) % 2 === 0)) return;
+    if (!this.alive || this.respawnProgress === 0 ||
+      (this.invulnerableTimer > 0 && Math.floor(Date.now() / 80) % 2 === 0)) return;
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
     const roll = this.vy / this.speed * .14;
@@ -734,21 +796,23 @@ export class EnemyX {
 
   takeDamage(amount, particles) {
     this.hp -= amount;
-    sounds.playHit();
+    if (this.hp > 0) sounds.playHit();
     for (let i = 0; i < 4; i++) {
-      particles.push(new Particle(this.x + 15, this.y + 15, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, '#fbc531', 2.5, 0.2));
+      particles.push(new Shard(this.x + 15, this.y + 15, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, '#fbc531', 2.5, 0.2));
     }
     if (this.hp <= 0) {
       this.alive = false;
       sounds.playExplosion();
+      particles.push(new Shockwave(this.x + this.w / 2, this.y + this.h / 2,
+        0, 0, '#ffad68', 35, .22));
       for (let i = 0; i < 16; i++) {
-        particles.push(new Particle(
+        particles.push(new Shard(
           this.x + this.w / 2,
           this.y + this.h / 2,
           (Math.random() - 0.5) * 180,
           (Math.random() - 0.5) * 180,
-          Math.random() < 0.5 ? '#e84118' : '#fbc531',
-          4,
+          ['#e84118', '#ffbe55', '#fff1c5'][i % 3],
+          4 + Math.random() * 4,
           0.35
         ));
       }
@@ -1109,6 +1173,9 @@ export class Boss {
     this.scoreValue = 6000;
     this.bossName = '巨型珍珠奶茶魔王 - 寶島波霸號';
     this.strawFlash = 0;
+    this.chargeDuration = .58;
+    this.charging = false;
+    this.firePhase = 0;
 
     this.pendingPearls = [];
   }
@@ -1215,7 +1282,12 @@ export class Boss {
 
     // Execute Attacks
     this.attackTimer -= dt;
+    if (this.attackTimer <= this.chargeDuration && !this.charging) {
+      this.charging = true;
+      sounds.playBobaCharge(this.chargeDuration, this.attackPhase % 3 + 1);
+    }
     if (this.attackTimer <= 0) {
+      this.charging = false;
       this.executeAttack(player, bullets, particles);
       this.attackTimer = this.enraged ? 1.4 : 2.2;
     }
@@ -1228,7 +1300,6 @@ export class Boss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
     this.strawFlash = 0.25;
 
     // Straw Tip position (where bullets emerge)
@@ -1236,6 +1307,11 @@ export class Boss {
     const tipY = this.y - 10;
 
     this.attackPhase = (this.attackPhase % 3) + 1;
+
+    this.firePhase = this.attackPhase;
+    const { x, y, color } = this.attackMuzzle(this.firePhase);
+    particles.push(new Shockwave(x, y, 0, 0, color, 49, .32));
+    sounds.sweep('triangle', 330 + 120 * this.firePhase, 95, .30, .21);
 
     if (this.attackPhase === 1) {
       // 1. 珍珠連射 (Boba Rapid Fire): 4 large boba pearls aimed at player
@@ -1305,16 +1381,38 @@ export class Boss {
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
     paint(ctx, models.boba, x, y, this.w, this.h, { yaw: -.2 + Math.sin(this.timer * 1.1) * .12 });
-    if (this.strawFlash > 0) {
-      ctx.fillStyle = '#fff0b1';
-      ctx.beginPath();
-      ctx.arc(this.x - camX + 15, this.y - 15, 6, 0, Math.PI * 2);
-      ctx.fill();
+    if (this.dying || (!this.charging && this.strawFlash <= 0)) return;
+    const phase = this.charging ? this.attackPhase % 3 + 1 : this.firePhase;
+    const muzzle = this.attackMuzzle(phase);
+    const progress = this.charging ? 1 - this.attackTimer / this.chargeDuration : 1;
+    const radius = 4 + progress * 12;
+    ctx.save();
+    ctx.translate(muzzle.x - camX, muzzle.y);
+    ctx.fillStyle = muzzle.color;
+    ctx.globalAlpha = this.charging ? .55 + progress * .4 : Math.min(1, this.strawFlash * 6);
+    for (let i = 0; i < 6; i++) {
+      const angle = i * Math.PI / 3 + this.timer * 6;
+      const orbit = this.charging ? 42 - 23 * progress : 22;
+      ctx.fillRect(Math.cos(angle) * orbit - 2, Math.sin(angle) * orbit - 2, 4, 4);
     }
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#fff8d5';
+    ctx.beginPath();
+    ctx.arc(0, 0, radius * .48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  attackMuzzle(phase) {
+    const [dx, dy, color] = [
+      [10, -10, '#ffd08a'], [20, 100, '#ffa34f'], [20, 60, '#8af3ff'],
+    ][phase - 1];
+    return { x: this.x + dx, y: this.y + dy, color };
   }
 }
 
-// Alias BobaBoss
 export const BobaBoss = Boss;
 
 // Stage 2 Boss: 超大淡水鐵蛋魔王 - 阿婆黑金號 (GIANT TAMSUI IRON EGG BOSS)

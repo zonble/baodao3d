@@ -20,6 +20,8 @@ import {
   createBoss,
   DropItem,
   Particle,
+  Shard,
+  Shockwave,
   FloatingText,
 } from "./entities.js?v=2";
 
@@ -127,9 +129,8 @@ class Game {
         glow: "#fbc531",
       },
     ];
-    this.bgImage = new Image();
+    this.bgImage = document.createElement("canvas");
     this.bgLoaded = false;
-    this.loadStageBackground();
 
     this.setupInputs();
     document.addEventListener("visibilitychange", () => {
@@ -172,6 +173,7 @@ class Game {
       this.player.vy = 0;
       this.player.shield = this.player.maxShield;
       this.player.invulnerableTimer = 3.0;
+      this.player.respawnProgress = null;
     } else {
       this.player = new Player(
         startC * TILE_SIZE + 10,
@@ -223,6 +225,7 @@ class Game {
     this.bossActive = false;
     this.screenShake = 0;
     this.stageIntroTimer = 3.5;
+    this.bombLight = null;
 
     this.updateLevelUI();
   }
@@ -247,10 +250,22 @@ class Game {
 
   loadStageBackground() {
     this.bgLoaded = false;
-    this.bgImage.src = this.stageBackgrounds[this.currentLevelIndex];
-    this.bgImage.onload = () => {
+    const levelIndex = this.currentLevelIndex;
+    const photo = new Image();
+    photo.onload = () => {
+      if (this.currentLevelIndex !== levelIndex) return;
+      this.bgImage.width = photo.naturalWidth;
+      this.bgImage.height = photo.naturalHeight;
+      const ctx = this.bgImage.getContext("2d");
+      ctx.drawImage(photo, 0, 0);
+      ctx.save();
+      ctx.globalCompositeOperation = "saturation";
+      ctx.fillStyle = "rgba(128, 128, 128, 0.55)";
+      ctx.fillRect(0, 0, this.bgImage.width, this.bgImage.height);
+      ctx.restore();
       this.bgLoaded = true;
     };
+    photo.src = this.stageBackgrounds[levelIndex];
   }
 
   startNewGame() {
@@ -499,12 +514,21 @@ class Game {
   }
 
   triggerBomb() {
-    if (this.state !== "PLAYING" || !this.player.alive) return;
+    if (this.state !== "PLAYING" || !this.player.alive || this.player.respawning) return;
     if (this.player.bombs <= 0) return;
 
     this.player.bombs--;
     sounds.playBomb();
     this.screenShake = 18;
+    const x = this.player.x + this.player.w / 2;
+    const y = this.player.y + this.player.h / 2;
+    this.bombLight = { x, y, time: .48 };
+    this.particles.push(new Shockwave(x, y, 0, 0, '#b1f9ff', 920, .55));
+    for (let i = 0; i < 20; i++) {
+      const angle = i * Math.PI / 10;
+      this.particles.push(new Shard(x, y, Math.cos(angle) * 620, Math.sin(angle) * 620,
+        i % 2 ? '#fff4bb' : '#80e7ff', 8, .35, .98));
+    }
 
     // Clear all enemy bullets and convert to score sparks
     for (const b of this.bullets) {
@@ -568,6 +592,11 @@ class Game {
     }
     const pitchProgress = Math.max(0, this.cameraPitchTimer / pitchDuration);
     this.cameraPitch = this.cameraPitchPeak * Math.sin(Math.PI * pitchProgress) ** 2;
+
+    if (this.bombLight) {
+      this.bombLight.time -= dt;
+      if (this.bombLight.time <= 0) this.bombLight = null;
+    }
 
     // Screen Shake Decay
     if (this.screenShake > 0) {
@@ -718,7 +747,7 @@ class Game {
       }
 
       // Enemy Bullets hitting Player
-      if (b.isEnemy && b.alive) {
+      if (b.isEnemy && b.alive && !this.player.respawning) {
         const bBox = { x: b.x - 4, y: b.y - 4, w: 8, h: 8 };
         if (checkAABB(bBox, this.player.getHitbox())) {
           b.alive = false;
@@ -733,6 +762,7 @@ class Game {
       ex.update(dt, this.cameraX, this.player, this.bullets, this.particles);
       if (
         ex.alive &&
+        !this.player.respawning &&
         checkAABB(this.player.getHitbox(), {
           x: ex.x,
           y: ex.y,
@@ -750,6 +780,7 @@ class Game {
       es.update(dt, this.cameraX, this.player, this.bullets, this.particles);
       if (
         es.alive &&
+        !this.player.respawning &&
         es.state === "RUSHING" &&
         checkAABB(this.player.getHitbox(), {
           x: es.x,
@@ -768,6 +799,7 @@ class Game {
       tu.update(dt, this.cameraX, this.player, this.bullets, this.particles);
       if (
         tu.alive &&
+        !this.player.respawning &&
         checkAABB(this.player.getHitbox(), {
           x: tu.x,
           y: tu.y,
@@ -915,6 +947,7 @@ class Game {
     for (const item of this.items) {
       item.update(dt);
       if (
+        !this.player.respawning &&
         checkAABB(this.player.getHitbox(), {
           x: item.x,
           y: item.y,
@@ -987,6 +1020,7 @@ class Game {
   }
 
   checkPlayerTerrainCollision() {
+    if (this.player.respawning) return;
     const hb = this.player.getHitbox();
     const minCol = Math.floor(hb.x / TILE_SIZE);
     const maxCol = Math.floor((hb.x + hb.w) / TILE_SIZE);
@@ -1047,6 +1081,9 @@ class Game {
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setCameraPitch(this.ctx, reducedMotion ? 0 : this.cameraPitch);
+    const shake = reducedMotion ? 0 : this.screenShake;
+    const sx = (Math.random() - .5) * shake;
+    const sy = (Math.random() - .5) * shake;
 
     if (!reducedMotion && this.cameraRoll) {
       const halfWidth = this.viewW / 2;
@@ -1061,19 +1098,40 @@ class Game {
       this.ctx.translate(-halfWidth, -halfHeight);
     }
 
-    // Screen Shake
-    if (this.screenShake > 0) {
-      const sx = (Math.random() - 0.5) * this.screenShake;
-      const sy = (Math.random() - 0.5) * this.screenShake;
-      this.ctx.translate(sx, sy);
-    }
-
-    // 1. Draw Parallax Background (Taiwan Sky & Central Mountain Range Silhouette)
+    this.ctx.save();
+    this.ctx.translate(sx * .2, sy * .2);
     this.drawBackground();
     drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, this.viewW);
+    if (this.currentLevelIndex === 0 && this.boss.entering) {
+      const bossX = this.boss.x - this.cameraX;
+      const shadowX = bossX - 300;
+      this.ctx.fillStyle = "#0c101e64";
+      this.ctx.beginPath();
+      this.ctx.moveTo(shadowX - 100, 338);
+      this.ctx.lineTo(shadowX + 86, 305);
+      this.ctx.lineTo(shadowX + 154, 360);
+      this.ctx.lineTo(shadowX - 57, 399);
+      this.ctx.closePath();
+      this.ctx.fill();
+    }
+    this.ctx.restore();
 
-    // 2. Draw Stage Terrain (e blocks)
+    this.ctx.translate(sx, sy);
     this.drawTerrain();
+    if (this.bombLight) {
+      const { x, y, time } = this.bombLight;
+      const center = x - this.cameraX;
+      const light = this.ctx.createRadialGradient(center, y, 0, center, y, 680);
+      light.addColorStop(0, '#c3faff');
+      light.addColorStop(.45, '#5edfff');
+      light.addColorStop(1, '#5edfff00');
+      this.ctx.save();
+      this.ctx.globalCompositeOperation = "screen";
+      this.ctx.globalAlpha = (time / .48) ** 2 * (reducedMotion ? .16 : .42);
+      this.ctx.fillStyle = light;
+      this.ctx.fillRect(-20, -20, this.viewW + 40, this.viewH + 40);
+      this.ctx.restore();
+    }
 
     // 3. Draw Traps
     for (const tr of this.traps) tr.draw(this.ctx, this.cameraX);
@@ -1128,7 +1186,7 @@ class Game {
         this.stageThemes[this.currentLevelIndex] || this.stageThemes[0];
       const tint = this.ctx.createLinearGradient(0, 0, 0, this.viewH);
       tint.addColorStop(0, theme.top);
-      tint.addColorStop(0.48, "rgba(0, 0, 0, 0.04)");
+      tint.addColorStop(0.48, "rgba(5, 9, 22, 0.32)");
       tint.addColorStop(1, theme.bottom);
       this.ctx.fillStyle = tint;
       this.ctx.fillRect(0, 0, this.viewW, this.viewH);

@@ -92,30 +92,56 @@ class SoundSystem {
     osc.stop(t + 0.15);
   }
 
-  playHit() {
+  sweep(type, start, end, volume, duration, swell = false) {
     if (this.muted) return;
-    this.ensureContext();
-    const t = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(260, t);
-    osc.frequency.setValueAtTime(130, t + 0.03);
-
-    gain.gain.setValueAtTime(0.2, t);
-    gain.gain.exponentialRampToValueAtTime(0.01, t + 0.08);
-
+    const ctx = this.ensureContext();
+    const time = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(start, time);
+    osc.frequency.exponentialRampToValueAtTime(end, time + duration);
+    gain.gain.setValueAtTime(swell ? 0.001 : volume, time);
+    if (swell) gain.gain.exponentialRampToValueAtTime(volume, time + duration * 0.86);
+    gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
     osc.connect(gain);
     gain.connect(this.sfxGain);
+    osc.start(time);
+    osc.stop(time + duration);
+  }
 
-    osc.start(t);
-    osc.stop(t + 0.08);
+  playHit() {
+    if (this.muted) return;
+    const time = this.ensureContext().currentTime;
+    if (time < (this.nextHitTime ?? 0)) return;
+    this.nextHitTime = time + 0.045;
+    this.sweep('triangle', 1640, 510, 0.15, 0.056);
+    this.sweep('square', 2730, 1180, 0.032, 0.028);
+  }
+
+  playShieldBreak() {
+    this.sweep('triangle', 2260, 190, 0.29, 0.28);
+    this.sweep('square', 1370, 240, 0.11, 0.16);
+  }
+
+  playBobaCharge(duration, phase) {
+    this.sweep('triangle', 75 + phase * 26, 290 + phase * 85, 0.24, duration, true);
+    this.sweep('sine', 125 + phase * 38, 520 + phase * 114, 0.12, duration, true);
+  }
+
+  duckMusic(duration) {
+    if (!this.bgmGain || this.muted) return;
+    const now = this.ctx.currentTime;
+    const gain = this.bgmGain.gain;
+    gain.cancelAndHoldAtTime(now);
+    gain.linearRampToValueAtTime(0.37, now + 0.025);
+    gain.linearRampToValueAtTime(0.82, now + duration);
   }
 
   playExplosion(large = false) {
     if (this.muted) return;
     this.ensureContext();
+    this.sweep('sine', large ? 106 : 126, 33, large ? 0.34 : 0.19, large ? 0.46 : 0.19);
     const duration = large ? 0.6 : 0.25;
     const bufferSize = Math.floor(this.ctx.sampleRate * duration);
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -173,6 +199,7 @@ class SoundSystem {
 
   playWarning() {
     if (this.muted) return;
+    this.duckMusic(0.45);
     this.ensureContext();
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
@@ -217,6 +244,7 @@ class SoundSystem {
 
   playBomb() {
     if (this.muted) return;
+    this.duckMusic(0.8);
     this.ensureContext();
     this.playExplosion(true);
     const t = this.ctx.currentTime;

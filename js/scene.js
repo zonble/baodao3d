@@ -45,7 +45,7 @@ const structure = materials.map((color, stage) => {
 // Distant scenery drifts separately from collision terrain.
 export function drawStructures(ctx, cameraX, stage, viewW) {
   ctx.save();
-  ctx.globalAlpha = .78;
+  ctx.globalAlpha = .55;
   const travel = cameraX * .46;
   for (let i = Math.floor(travel / 93) - 1; i * 93 < travel + viewW + 93; i++) {
     const variation = (Math.sin(i * 83.13) + 1) / 2;
