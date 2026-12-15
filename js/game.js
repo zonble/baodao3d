@@ -1,5 +1,6 @@
 // Simulation, input and presentation for 寶島風情畫 3D
-import { drawStructures, terrainTile } from "./scene.js";
+import { drawStructures, terrainTile } from "./scene.js?v=2";
+import { setCameraPitch } from "./mesh.js?v=2";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
@@ -20,7 +21,7 @@ import {
   DropItem,
   Particle,
   FloatingText,
-} from "./entities.js";
+} from "./entities.js?v=2";
 
 class Game {
   constructor() {
@@ -214,6 +215,10 @@ class Game {
 
     this.cameraX = 0;
     this.cameraLocked = false;
+    this.cameraRoll = 0;
+    this.cameraPitchTimer = -(4 + Math.random() * 5);
+    this.cameraPitchPeak = 0;
+    this.cameraPitch = 0;
     this.bossWarnTimer = 0;
     this.bossActive = false;
     this.screenShake = 0;
@@ -554,6 +559,16 @@ class Game {
   update(dt) {
     if (this.state !== "PLAYING") return;
 
+    const pitchDuration = 1.6;
+    this.cameraPitchTimer += dt;
+    if (this.cameraPitchTimer >= pitchDuration) {
+      this.cameraPitchTimer = -(4 + Math.random() * 5);
+    } else if (this.cameraPitchTimer >= 0 && this.cameraPitchTimer < dt) {
+      this.cameraPitchPeak = (Math.random() < .5 ? -1 : 1) * (2 + Math.random()) * Math.PI / 180;
+    }
+    const pitchProgress = Math.max(0, this.cameraPitchTimer / pitchDuration);
+    this.cameraPitch = this.cameraPitchPeak * Math.sin(Math.PI * pitchProgress) ** 2;
+
     // Screen Shake Decay
     if (this.screenShake > 0) {
       this.screenShake = Math.max(0, this.screenShake - dt * 30);
@@ -613,6 +628,13 @@ class Game {
 
     // Player Terrain Collision (e blocks)
     this.checkPlayerTerrainCollision();
+
+    const halfHeight = this.viewH / 2;
+    const playerCenterY = this.player.y + this.player.h / 2;
+    const verticalOffset = Math.max(-1, Math.min(1, (playerCenterY - halfHeight) / halfHeight));
+    const maxRoll = 2.25 * Math.PI / 180;
+    const targetRoll = verticalOffset * maxRoll;
+    this.cameraRoll += (targetRoll - this.cameraRoll) * (1 - Math.exp(-8 * dt));
 
     // Check if player died
     if (!this.player.alive) {
@@ -1023,6 +1045,22 @@ class Game {
   draw() {
     this.ctx.save();
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setCameraPitch(this.ctx, reducedMotion ? 0 : this.cameraPitch);
+
+    if (!reducedMotion && this.cameraRoll) {
+      const halfWidth = this.viewW / 2;
+      const halfHeight = this.viewH / 2;
+      const angle = this.cameraRoll;
+      // Keep the rotated scene covering all four viewport corners.
+      const aspect = Math.max(this.viewW / this.viewH, this.viewH / this.viewW);
+      const zoom = Math.cos(angle) + Math.abs(Math.sin(angle)) * aspect;
+      this.ctx.translate(halfWidth, halfHeight);
+      this.ctx.rotate(angle);
+      this.ctx.scale(zoom, zoom);
+      this.ctx.translate(-halfWidth, -halfHeight);
+    }
+
     // Screen Shake
     if (this.screenShake > 0) {
       const sx = (Math.random() - 0.5) * this.screenShake;
@@ -1068,10 +1106,10 @@ class Game {
     for (const ft of this.floatingTexts) ft.draw(this.ctx, this.cameraX);
 
     // 12. Lighting and overlays (Boss warning, HUD, States)
+    setCameraPitch(this.ctx, 0);
+    this.ctx.restore();
     this.drawScreenTreatment();
     this.drawOverlays();
-
-    this.ctx.restore();
   }
 
   drawBackground() {

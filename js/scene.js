@@ -1,4 +1,4 @@
-import { box, mesh, paint } from "./mesh.js";
+import { box, mesh, paint } from "./mesh.js?v=2";
 
 const materials = [0x839696, 0xa07a71, 0x748aa0, 0x859176, 0x929aa3, 0x827395, 0xa28a77];
 const panels = materials.map(color => {

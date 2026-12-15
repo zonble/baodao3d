@@ -1,4 +1,4 @@
-import { paint } from "./mesh.js";
+import { paint } from "./mesh.js?v=2";
 import * as models from "./models.js";
 // Game Entities for 寶島風情畫
 import { sounds } from './audio.js';

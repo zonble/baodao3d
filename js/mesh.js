@@ -1,6 +1,12 @@
 // Orthographic 3D rasterizer. The x/y origin stays on the gameplay plane.
 export const mesh = () => ({ vertices: [], faces: [] });
 
+const cameraPitchByContext = new WeakMap();
+
+export function setCameraPitch(ctx, pitch) {
+  cameraPitchByContext.set(ctx, pitch);
+}
+
 function geometry(target, vertices, faces, color) {
   const start = target.vertices.length;
   target.vertices.push(...vertices);
@@ -70,11 +76,19 @@ export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll =
   const cy = Math.cos(yaw), sn = Math.sin(yaw);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const cr = Math.cos(roll), sr = Math.sin(roll);
+  const cameraPitch = cameraPitchByContext.get(ctx) ?? 0;
+  const cameraCos = Math.cos(cameraPitch), cameraSin = Math.sin(cameraPitch);
   const points = model.vertices.map(([vx, vy, vz]) => {
     const px = vx * cy + vz * sn;
     const pz = vz * cy - vx * sn;
     const py = vy * cp - pz * sp;
-    return [x + sx * (px * cr - py * sr), y + sy * (px * sr + py * cr), vy * sp + pz * cp];
+    const rolledY = px * sr + py * cr;
+    const depth = vy * sp + pz * cp;
+    return [
+      x + sx * (px * cr - py * sr),
+      y + sy * (rolledY * cameraCos - depth * cameraSin),
+      rolledY * cameraSin + depth * cameraCos,
+    ];
   });
   const faces = model.faces.map(face => ({
     ...face,
