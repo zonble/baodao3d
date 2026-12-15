@@ -119,9 +119,9 @@ class SoundSystem {
     this.sweep('square', 2730, 1180, 0.032, 0.028);
   }
 
-  playShieldBreak() {
-    this.sweep('triangle', 2260, 190, 0.29, 0.28);
-    this.sweep('square', 1370, 240, 0.11, 0.16);
+  playPlayerExplosion() {
+    this.playExplosion(true);
+    this.sweep('triangle', 730, 58, 0.32, 0.23);
   }
 
   playBobaCharge(duration, phase) {

@@ -2,7 +2,7 @@ import { paint } from "./mesh.js?v=2";
 import { isEntityVisible } from "./gameplayRules.js";
 import * as models from "./models.js";
 // Game Entities for 寶島風情畫
-import { sounds } from './audio.js';
+import { sounds } from './audio.js?v=4';
 
 export const TILE_SIZE = 60;
 
@@ -509,7 +509,7 @@ export class DropItem {
 
 // Player Ship
 export class Player {
-  constructor(x, y) {
+  constructor(x, y, onLoadoutLost = null) {
     this.x = x;
     this.y = y;
     this.w = 46;
@@ -532,6 +532,7 @@ export class Player {
     this.alive = true;
     this.score = 0;
     this.flameTimer = 0;
+    this.onLoadoutLost = onLoadoutLost;
   }
 
   getHitbox() {
@@ -658,46 +659,56 @@ export class Player {
     if (this.respawning || this.invulnerableTimer > 0 || !this.alive) return false;
 
     this.shield -= amount;
-    const broken = this.shield <= 0;
-    if (broken) {
-      sounds.playShieldBreak();
-      particles.push(new Shockwave(this.x + this.w / 2, this.y + this.h / 2,
-        0, 0, '#9dffff', 88, .42));
-    } else {
-      sounds.playHit();
-    }
+    if (this.shield <= 0) return this.destroy(particles);
 
-    // Damage particles
-    for (let i = 0; i < (broken ? 22 : 9); i++) {
+    sounds.playHit();
+    for (let i = 0; i < 9; i++) {
       particles.push(new Shard(
         this.x + this.w / 2,
         this.y + this.h / 2,
         (Math.random() - 0.5) * 200,
         (Math.random() - 0.5) * 200,
-        broken ? ['#aaffff', '#5ae4f7', '#ffffff'][i % 3] : '#ff754e',
-        broken ? 7 : 4,
+        '#ff754e',
+        4,
         0.4
       ));
     }
 
-    if (this.shield <= 0) {
-      this.lives--;
-      sounds.playExplosion(true);
-      if (this.lives <= 0) {
-        this.alive = false;
-        sounds.playGameOver();
-        return true;
-      } else {
-        // Reset shield and weapon downgrade slightly
-        this.shield = this.maxShield;
-        this.weaponLevel = Math.max(1, this.weaponLevel - 1);
-        this.vx = 0;
-        this.vy = 0;
-        this.respawnProgress = 0;
-      }
-    } else {
-      this.invulnerableTimer = 1.2;
+    this.invulnerableTimer = 1.2;
+    return false;
+  }
+
+  destroy(particles) {
+    if (!this.alive || this.respawning) return false;
+
+    const x = this.x + this.w / 2;
+    const y = this.y + this.h / 2;
+    sounds.playPlayerExplosion();
+    particles.push(new Shockwave(x, y, 0, 0, '#ffc778', 96, .45));
+    const colors = ['#fff1ba', '#ff9f43', '#ff5252'];
+    for (let i = 0; i < 22; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 65 + Math.random() * 180;
+      particles.push(new Shard(x, y, Math.cos(angle) * speed, Math.sin(angle) * speed,
+        colors[i % colors.length], 7, .4));
     }
+
+    this.onLoadoutLost?.(x, y, this.weaponLevel - 1, this.bombs);
+    this.weaponLevel = 1;
+    this.bombs = 0;
+    this.lives--;
+    this.invulnerableTimer = 0;
+    if (this.lives <= 0) {
+      this.shield = 0;
+      this.alive = false;
+      sounds.playGameOver();
+      return true;
+    }
+
+    this.shield = this.maxShield;
+    this.vx = 0;
+    this.vy = 0;
+    this.respawnProgress = 0;
     return false;
   }
 

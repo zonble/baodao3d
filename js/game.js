@@ -2,7 +2,7 @@
 import { drawStructures, terrainTile } from "./scene.js?v=2";
 import { setCameraPitch } from "./mesh.js?v=2";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
-import { sounds } from "./audio.js";
+import { sounds } from "./audio.js?v=4";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
 import { isEntityVisible, playerViewportBounds } from "./gameplayRules.js";
 import {
@@ -23,12 +23,14 @@ import {
   Shard,
   Shockwave,
   FloatingText,
-} from "./entities.js?v=2";
+} from "./entities.js?v=4";
 
 class Game {
   constructor() {
     this.canvas = document.getElementById("gameCanvas");
     this.ctx = this.canvas.getContext("2d");
+    this.hudFields = ["score", "high-score", "lives", "shield", "bombs", "weapon"]
+      .map(field => document.getElementById(`hud-${field}`));
     this.viewW = 800;
     this.viewH = 480;
 
@@ -178,6 +180,7 @@ class Game {
       this.player = new Player(
         startC * TILE_SIZE + 10,
         startR * TILE_SIZE + 15,
+        (x, y, power, bombs) => this.dropPlayerLoadout(x, y, power, bombs),
       );
     }
 
@@ -361,6 +364,11 @@ class Game {
         this.input.shoot = false;
     });
 
+    const focusGame = () => this.canvas.focus({ preventScroll: true });
+    document.querySelector(".header-actions").addEventListener("click", event => {
+      if (event.detail > 0 && event.target.closest("button")) focusGame();
+    });
+
     const fullscreenBtn = document.getElementById("fullscreen-btn");
     const updateFullscreenButton = () => {
       if (fullscreenBtn) {
@@ -370,7 +378,7 @@ class Game {
       }
     };
     if (fullscreenBtn) {
-      fullscreenBtn.addEventListener("click", async () => {
+      fullscreenBtn.addEventListener("click", async event => {
         try {
           if (document.fullscreenElement) {
             await document.exitFullscreen();
@@ -381,6 +389,10 @@ class Game {
           // Fullscreen can be rejected by browser policy; the normal layout remains usable.
         }
         updateFullscreenButton();
+        if (event.detail > 0 &&
+          (document.activeElement === document.body || document.activeElement === fullscreenBtn)) {
+          focusGame();
+        }
       });
       document.addEventListener("fullscreenchange", updateFullscreenButton);
     }
@@ -580,7 +592,30 @@ class Game {
     }
   }
 
+  dropPlayerLoadout(x, y, power, bombs) {
+    const types = [...Array(power).fill("P"), ...Array(bombs).fill("B")];
+    const bounds = this.getPlayerViewportBounds();
+    const columns = Math.min(types.length, 5);
+    const rows = Math.ceil(types.length / 5);
+    const left = Math.max(bounds.minX + 56, Math.min(
+      x - columns * 28 / 2,
+      bounds.maxX - columns * 28,
+    ));
+    const top = Math.max(bounds.minY + 12, Math.min(
+      y - rows * 30 / 2,
+      bounds.maxY - rows * 30 - 12,
+    ));
+    for (const [index, type] of types.entries()) {
+      const item = new DropItem(left + (index % 5) * 28, top + Math.floor(index / 5) * 30, type, true);
+      item.isRecoveredLoadout = true;
+      this.items.push(item);
+    }
+  }
+
   update(dt) {
+    if (this.state === "GAMEOVER") {
+      this.particles = this.particles.filter(particle => particle.update(dt));
+    }
     if (this.state !== "PLAYING") return;
 
     const pitchDuration = 1.6;
@@ -947,6 +982,7 @@ class Game {
     for (const item of this.items) {
       item.update(dt);
       if (
+        this.player.alive &&
         !this.player.respawning &&
         checkAABB(this.player.getHitbox(), {
           x: item.x,
@@ -962,7 +998,7 @@ class Game {
             this.player.maxWeaponLevel,
             this.player.weaponLevel + 1,
           );
-          this.score += 500;
+          if (!item.isRecoveredLoadout) this.score += 500;
           this.floatingTexts.push(
             new FloatingText(item.x, item.y, "WEAPON UP!", "#ffbe76", 15),
           );
@@ -974,7 +1010,7 @@ class Game {
           );
         } else if (item.type === "B") {
           this.player.bombs = Math.min(6, this.player.bombs + 1);
-          this.score += 300;
+          if (!item.isRecoveredLoadout) this.score += 300;
           this.floatingTexts.push(
             new FloatingText(item.x, item.y, "BOMB +1", "#eb4d4b", 15),
           );
@@ -1060,8 +1096,10 @@ class Game {
                 this.player.y += overlapBottom;
               }
 
-              this.player.takeDamage(1, this.particles);
-              this.screenShake = 6;
+              if (!this.destroyPlayerOutsideView()) {
+                this.player.takeDamage(1, this.particles);
+                this.screenShake = Math.max(this.screenShake, 6);
+              }
               return;
             }
           }
@@ -1069,11 +1107,17 @@ class Game {
       }
     }
 
-    // Check if player is crushed against left screen edge by camera
-    if (this.player.x < this.cameraX) {
-      this.player.x = this.cameraX;
-      this.player.takeDamage(1, this.particles);
-    }
+    this.destroyPlayerOutsideView();
+  }
+
+  destroyPlayerOutsideView() {
+    const { x, y, w, h } = this.player;
+    if (x >= this.cameraX && x + w <= this.cameraX + this.viewW &&
+      y >= 0 && y + h <= this.viewH) return false;
+
+    this.player.destroy(this.particles);
+    this.screenShake = Math.max(this.screenShake, 14);
+    return true;
   }
 
   draw() {
@@ -1292,8 +1336,7 @@ class Game {
   }
 
   drawOverlays() {
-    // HUD Bar at top
-    this.drawHUD();
+    this.updateHUD();
 
     const isL1 = this.currentLevelIndex === 0;
 
@@ -1788,51 +1831,18 @@ class Game {
     }
   }
 
-  drawHUD() {
-    this.ctx.save();
-    // Top Bar Background
-    const hudGrad = this.ctx.createLinearGradient(0, 0, 0, 32);
-    hudGrad.addColorStop(0, "rgba(7, 14, 30, 0.94)");
-    hudGrad.addColorStop(1, "rgba(15, 18, 30, 0.62)");
-    this.ctx.fillStyle = hudGrad;
-    this.ctx.fillRect(0, 0, this.viewW, 32);
-    this.ctx.fillStyle = "rgba(0, 242, 254, 0.42)";
-    this.ctx.fillRect(0, 31, this.viewW, 1);
-
-    this.ctx.font = "bold 13px monospace";
-    this.ctx.textBaseline = "middle";
-
-    // 1. Score
-    this.ctx.fillStyle = "#fbc531";
-    this.ctx.fillText(`SCORE: ${this.score}`, 15, 16);
-
-    // 2. High Score
-    this.ctx.fillStyle = "#747d8c";
-    this.ctx.fillText(`HI: ${Math.max(this.score, this.highScore)}`, 160, 16);
-
-    // 3. Lives
-    this.ctx.fillStyle = "#00d2d3";
-    let livesStr = "✈ ".repeat(Math.max(0, this.player.lives));
-    this.ctx.fillText(`LIVES: ${livesStr}`, 300, 16);
-
-    // 4. Shield Gauge
-    this.ctx.fillStyle = "#ffffff";
-    this.ctx.fillText("SHIELD:", 440, 16);
-    for (let i = 0; i < this.player.maxShield; i++) {
-      this.ctx.fillStyle = i < this.player.shield ? "#00f2fe" : "#57606f";
-      this.ctx.fillRect(505 + i * 14, 10, 10, 12);
-    }
-
-    // 5. Bombs
-    this.ctx.fillStyle = "#ff4757";
-    let bombStr = "💣".repeat(this.player.bombs);
-    this.ctx.fillText(`BOMB: ${bombStr}`, 570, 16);
-
-    // 6. Weapon Level
-    this.ctx.fillStyle = "#ffa502";
-    this.ctx.fillText(`WEAPON: LV${this.player.weaponLevel}`, 685, 16);
-
-    this.ctx.restore();
+  updateHUD() {
+    const values = [
+      `SCORE ${this.score}`,
+      `HI ${Math.max(this.score, this.highScore)}`,
+      `LIVES ${this.player.lives}`,
+      `SHIELD ${this.player.shield}/${this.player.maxShield}`,
+      `BOMB ${this.player.bombs}`,
+      `WEAPON LV${this.player.weaponLevel}`,
+    ];
+    this.hudFields.forEach((field, index) => {
+      if (field.textContent !== values[index]) field.textContent = values[index];
+    });
   }
 
   loop(currentTime) {

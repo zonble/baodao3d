@@ -9,7 +9,7 @@
   <meta name="description" content="七座台灣城市、低多邊形場景與七首關卡配樂的橫向捲軸射擊遊戲。">
   <meta name="theme-color" content="#151a20">
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 
 <body>
@@ -27,8 +27,16 @@
       </div>
     </header>
 
+    <div class="game-hud" role="group" aria-label="遊戲狀態">
+      <span id="hud-score"></span>
+      <span id="hud-high-score"></span>
+      <span id="hud-lives"></span>
+      <span id="hud-shield"></span>
+      <span id="hud-bombs"></span>
+      <span id="hud-weapon"></span>
+    </div>
     <main class="screen-wrapper">
-      <canvas id="gameCanvas" width="800" height="480" aria-label="寶島風情畫遊戲畫面"></canvas>
+      <canvas id="gameCanvas" width="800" height="480" tabindex="0" aria-label="寶島風情畫遊戲畫面"></canvas>
       <div id="crt-scanlines" class="crt-overlay"></div>
       <div id="rotate-prompt" class="rotate-prompt" role="status">
         <span class="rotate-icon">↻</span>
@@ -63,7 +71,7 @@
 
   </div>
 
-  <script type="module" src="js/game.js?v=2"></script>
+  <script type="module" src="js/game.js?v=4"></script>
   <script>
     // CRT toggle button behavior
     const crtBtn = document.getElementById('crt-toggle-btn');

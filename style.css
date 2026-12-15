@@ -123,6 +123,23 @@ body {
   border-color: #00f2fe;
 }
 
+.game-hud {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+  padding: 6px 8px;
+  background: #101920;
+  color: #d5e7ea;
+  font: bold clamp(10px, 1.7vw, 14px) monospace;
+  text-align: center;
+  white-space: nowrap;
+}
+
+#hud-score { color: #fbc531; }
+#hud-lives, #hud-shield { color: #72edf2; }
+#hud-bombs { color: #ff8194; }
+#hud-weapon { color: #ffad67; }
+
 /* Screen Wrapper */
 .screen-wrapper {
   position: relative;
@@ -390,7 +407,8 @@ body {
     border: 0;
     border-radius: 0;
   }
-  .game-header {
+  .game-header,
+  .game-hud {
     display: none;
   }
   .screen-wrapper {
@@ -446,15 +464,10 @@ body {
     gap: 0;
   }
   .game-header {
-    position: absolute;
-    z-index: 10;
-    top: env(safe-area-inset-top);
-    left: max(8px, env(safe-area-inset-left));
-    right: max(8px, env(safe-area-inset-right));
-    min-height: 0;
+    flex: none;
     border: 0;
-    padding: 0;
-    pointer-events: none;
+    padding: env(safe-area-inset-top) max(8px, env(safe-area-inset-right)) 0
+      max(8px, env(safe-area-inset-left));
   }
   .title-group,
   #lvl-toggle-btn,
@@ -464,7 +477,7 @@ body {
   }
   .header-actions {
     justify-content: flex-end;
-    pointer-events: auto;
+    margin-left: auto;
   }
   .header-actions .arcade-btn {
     min-height: 36px;
@@ -473,7 +486,8 @@ body {
   }
   .screen-wrapper {
     width: 100%;
-    height: 100%;
+    flex: 1;
+    min-height: 0;
     aspect-ratio: auto;
     border-radius: 0;
   }
