@@ -5,6 +5,7 @@ import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=4";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
 import { isEntityVisible, playerViewportBounds } from "./gameplayRules.js";
+import { chooseWeather, drawWeather } from "./weather.js";
 import {
   TILE_SIZE,
   checkAABB,
@@ -133,6 +134,8 @@ class Game {
     ];
     this.bgImage = document.createElement("canvas");
     this.bgLoaded = false;
+    this.weather = null;
+    this.weatherTime = 0;
 
     this.setupInputs();
     document.addEventListener("visibilitychange", () => {
@@ -278,6 +281,7 @@ class Game {
     this.enemiesDefeated = 0;
     this.initLevel(false);
     this.state = "PLAYING";
+    this.startStageWeather();
     this.stageIntroTimer = 3.5;
     sounds.startBgm(this.currentLevelIndex);
   }
@@ -287,6 +291,7 @@ class Game {
     this.currentLevelIndex = (this.currentLevelIndex + 1) % LEVELS.length;
     this.initLevel(true); // Keep score, lives, weapon level, bombs!
     this.state = "PLAYING";
+    this.startStageWeather();
     sounds.startBgm(this.currentLevelIndex);
   }
 
@@ -295,6 +300,11 @@ class Game {
     this.currentLevelIndex = index;
     this.initLevel(false);
     this.state = "TITLE";
+  }
+
+  startStageWeather() {
+    this.weather = chooseWeather(this.weather?.name);
+    this.weatherTime = 0;
   }
 
   getPlayerViewportBounds() {
@@ -618,6 +628,7 @@ class Game {
     }
     if (this.state !== "PLAYING") return;
 
+    this.weatherTime += dt;
     const pitchDuration = 1.6;
     this.cameraPitchTimer += dt;
     if (this.cameraPitchTimer >= pitchDuration) {
@@ -1146,6 +1157,9 @@ class Game {
     this.ctx.translate(sx * .2, sy * .2);
     this.drawBackground();
     drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, this.viewW);
+    if (this.state !== "TITLE") {
+      drawWeather(this.ctx, this.weather, this.viewW, this.viewH, this.weatherTime, reducedMotion);
+    }
     if (this.currentLevelIndex === 0 && this.boss.entering) {
       const bossX = this.boss.x - this.cameraX;
       const shadowX = bossX - 300;
@@ -1379,7 +1393,8 @@ class Game {
 
       this.ctx.fillStyle = "#fbc531";
       this.ctx.font = "13px monospace";
-      this.ctx.fillText(introSub, this.viewW / 2, this.viewH / 2 + 20);
+      const weatherLabel = this.weather ? ` · ${this.weather.name}` : "";
+      this.ctx.fillText(introSub + weatherLabel, this.viewW / 2, this.viewH / 2 + 20);
       this.ctx.restore();
     }
 
