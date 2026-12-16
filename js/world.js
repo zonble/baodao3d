@@ -74,3 +74,15 @@ export function lighting(camera, game, reduced) {
   const shot = game.bullets.find(b => b.muzzle);
   if (shot) camera.lights.push({x:shot.muzzle.x - game.cameraX, y:shot.muzzle.y, r:72});
 }
+
+export function bossPhase(b) {
+  if (!b.alive || !b.active) return 'off';
+  if (b.entering) return 'enter';
+  return b.dying ? 'break' : 'fight';
+}
+
+export function cinematic(bosses) {
+  const active = bosses.filter(b => bossPhase(b) !== "off");
+  if (active.length && active.every(b => b.dying)) return 'break';
+  return active.some(b => b.entering) ? 'enter' : null;
+}

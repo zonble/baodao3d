@@ -1,7 +1,8 @@
 // Simulation, input and presentation for 寶島風情畫 3D
 import { drawForeground, drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
-import { view, lighting } from "./world.js";
+import { flyThrough } from "./bossScene.js";
+import { view, lighting, cinematic } from "./world.js";
 import { setView, setHitFlash } from "./mesh.js";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=5";
@@ -234,6 +235,8 @@ class Game {
 
     this.cameraX = 0;
     this.cameraLocked = false;
+    this.sequenceTime = 0;
+    this.sequence = null;
     this.climb = 0;
     this.speedView = 0;
     this.bossWarnTimer = 0;
@@ -573,7 +576,7 @@ class Game {
   }
 
   triggerBomb() {
-    if (this.state !== "PLAYING" || !this.player.alive || this.player.respawning) return;
+    if (this.sequence || this.state !== "PLAYING" || !this.player.alive || this.player.respawning) return;
     if (this.player.bombs <= 0) return;
 
     this.player.bombs--;
@@ -673,6 +676,13 @@ class Game {
     }
     if (this.state !== "PLAYING") return;
 
+    const sequence = cinematic(this.bosses);
+    this.sequenceTime = sequence && sequence === this.sequence ? this.sequenceTime + dt : 0;
+    this.sequence = sequence;
+    if (sequence) {
+      this.player.invulnerableTimer = Math.max(.5, this.player.invulnerableTimer);
+      if (sequence === "break" && this.sequenceTime < .4) dt *= .45;
+    }
     dt = this.combat.advance(dt);
     if (!dt) return;
     sounds.listener = { left: this.cameraX, width: this.viewW, player: this.player };
@@ -685,6 +695,13 @@ class Game {
     // Screen Shake Decay
     if (this.screenShake > 0) {
       this.screenShake = Math.max(0, this.screenShake - dt * 30);
+    }
+
+    if (sequence) {
+      this.updateBosses(dt);
+      this.particles = this.particles.filter(p => p.update(dt));
+      this.floatingTexts = this.floatingTexts.filter(text => text.update(dt));
+      return;
     }
 
     // Auto-scroll Camera
@@ -724,7 +741,7 @@ class Game {
       ...this.turrets.filter((e) => e.alive),
     ];
     for (const b of this.bosses) {
-      if (b.alive && b.active && !b.dying) {
+      if (b.alive && b.active && !b.dying && !b.entering) {
         activeEnemies.push(b);
       }
     }
@@ -823,6 +840,7 @@ class Game {
           if (checkAABB(bBox, eBox)) {
             b.alive = false;
             if (this.combat.hit(e, b.damage, this.particles, e instanceof Turret || this.bosses.includes(e), b)) {
+              if (e.dying) break; // Boss rewards settle in the defeat callback.
               this.score += e.scoreValue;
               this.enemiesDefeated++;
               this.floatingTexts.push(
@@ -916,126 +934,7 @@ class Game {
       );
     }
 
-    // Update Bosses
-    let allBossesDefeated = true;
-    for (const b of this.bosses) {
-      b.update(
-        dt,
-        this.cameraX,
-        this.player,
-        this.bullets,
-        this.particles,
-        () => {
-          // Individual Boss Defeated callback
-          this.score += b.scoreValue;
-          if (this.score > this.highScore) {
-            this.highScore = this.score;
-            localStorage.setItem("baodao_hi_score", this.highScore.toString());
-          }
-          this.floatingTexts.push(
-            new FloatingText(
-              b.x + b.w / 2,
-              b.y + 40,
-              `+${b.scoreValue}`,
-              "#fbc531",
-              18,
-            ),
-          );
-        },
-      );
-      if (b.alive) {
-        allBossesDefeated = false;
-      }
-    }
-
-    if (this.bossActive && allBossesDefeated) {
-      this.bossActive = false;
-      sounds.stopBgm();
-      this.score += this.player.lives * 1000;
-      this.score += this.player.bombs * 500;
-      if (this.score > this.highScore) {
-        this.highScore = this.score;
-        localStorage.setItem("baodao_hi_score", this.highScore.toString());
-      }
-      if (this.currentLevelIndex === 0) {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "STAGE 1 CLEAR!",
-            "#fbc531",
-            20,
-          ),
-        );
-        this.state = "STAGE_CLEAR";
-      } else if (this.currentLevelIndex === 1) {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "STAGE 2 CLEAR!",
-            "#fbc531",
-            20,
-          ),
-        );
-        this.state = "STAGE_CLEAR";
-      } else if (this.currentLevelIndex === 2) {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "STAGE 3 CLEAR!",
-            "#fbc531",
-            20,
-          ),
-        );
-        this.state = "STAGE_CLEAR";
-      } else if (this.currentLevelIndex === 3) {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "STAGE 4 CLEAR!",
-            "#fbc531",
-            20,
-          ),
-        );
-        this.state = "STAGE_CLEAR";
-      } else if (this.currentLevelIndex === 4) {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "STAGE 5 CLEAR!",
-            "#fbc531",
-            20,
-          ),
-        );
-        this.state = "STAGE_CLEAR";
-      } else if (this.currentLevelIndex === 5) {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "STAGE 6 CLEAR!",
-            "#fbc531",
-            20,
-          ),
-        );
-        this.state = "STAGE_CLEAR";
-      } else {
-        this.floatingTexts.push(
-          new FloatingText(
-            this.cameraX + this.viewW / 2,
-            180,
-            "★★★ ALL 7 STAGES CLEAR! ★★★",
-            "#fbc531",
-            22,
-          ),
-        );
-        this.state = "VICTORY";
-      }
-    }
+    this.updateBosses(dt);
 
     // Update Drop Items
     for (const item of this.items) {
@@ -1124,6 +1023,135 @@ class Game {
     }
   }
 
+  updateBosses(dt) {
+    // Update Bosses
+    let allBossesDefeated = true;
+    for (const b of this.bosses) {
+      b.update(
+        dt,
+        this.cameraX,
+        this.player,
+        this.bullets,
+        this.particles,
+        () => {
+          // Individual Boss Defeated callback
+          this.enemiesDefeated++;
+          this.score += b.scoreValue;
+          if (this.score > this.highScore) {
+            this.highScore = this.score;
+            localStorage.setItem("baodao_hi_score", this.highScore.toString());
+          }
+          this.floatingTexts.push(
+            new FloatingText(
+              b.x + b.w / 2,
+              b.y + 40,
+              `+${b.scoreValue}`,
+              "#fbc531",
+              18,
+            ),
+          );
+        },
+      );
+      if (b.alive && !b.dying && b.hp < b.maxHp * .25 && Math.random() < dt * 9) {
+        this.particles.push(new Particle(b.x + b.w * .45, b.y + b.h * .3, -30, -60, "#4e4352", 9, .52));
+        this.particles.push(new Shard(b.x + b.w * .4, b.y + b.h * .3, 62, -90, "#ffbd51", 4, .25));
+      }
+      if (b.alive) {
+        allBossesDefeated = false;
+      }
+    }
+
+    if (this.bossActive && allBossesDefeated) {
+      this.bossActive = false;
+      sounds.stopBgm();
+      sounds.playVictory();
+      this.score += this.player.lives * 1000;
+      this.score += this.player.bombs * 500;
+      if (this.score > this.highScore) {
+        this.highScore = this.score;
+        localStorage.setItem("baodao_hi_score", this.highScore.toString());
+      }
+      if (this.currentLevelIndex === 0) {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "STAGE 1 CLEAR!",
+            "#fbc531",
+            20,
+          ),
+        );
+        this.state = "STAGE_CLEAR";
+      } else if (this.currentLevelIndex === 1) {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "STAGE 2 CLEAR!",
+            "#fbc531",
+            20,
+          ),
+        );
+        this.state = "STAGE_CLEAR";
+      } else if (this.currentLevelIndex === 2) {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "STAGE 3 CLEAR!",
+            "#fbc531",
+            20,
+          ),
+        );
+        this.state = "STAGE_CLEAR";
+      } else if (this.currentLevelIndex === 3) {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "STAGE 4 CLEAR!",
+            "#fbc531",
+            20,
+          ),
+        );
+        this.state = "STAGE_CLEAR";
+      } else if (this.currentLevelIndex === 4) {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "STAGE 5 CLEAR!",
+            "#fbc531",
+            20,
+          ),
+        );
+        this.state = "STAGE_CLEAR";
+      } else if (this.currentLevelIndex === 5) {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "STAGE 6 CLEAR!",
+            "#fbc531",
+            20,
+          ),
+        );
+        this.state = "STAGE_CLEAR";
+      } else {
+        this.floatingTexts.push(
+          new FloatingText(
+            this.cameraX + this.viewW / 2,
+            180,
+            "★★★ ALL 7 STAGES CLEAR! ★★★",
+            "#fbc531",
+            22,
+          ),
+        );
+        this.state = "VICTORY";
+      }
+    }
+  }
+
   checkPlayerTerrainCollision() {
     if (this.player.respawning) return;
     const hb = this.player.getHitbox();
@@ -1193,7 +1221,7 @@ class Game {
     this.ctx.save();
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const orbit = this.boss.entering || this.boss.dying ? Math.sin(this.weatherTime * 2) : 0;
+    const orbit = this.sequence ? Math.sin(this.sequenceTime * 2) : 0;
     const camera = view(this.climb, this.speedView, reducedMotion, orbit);
     lighting(camera, this, reducedMotion);
     setView(this.ctx, camera);
@@ -1273,7 +1301,11 @@ class Game {
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 9. Draw Player
-    this.player.draw(this.ctx, this.cameraX, reducedMotion, covered);
+    if (!reducedMotion && this.sequence === "break") {
+      flyThrough(this.ctx, this.player, this.cameraX, Math.min(1, this.sequenceTime / 3.2));
+    } else {
+      this.player.draw(this.ctx, this.cameraX, reducedMotion, covered);
+    }
 
     // 10. Draw Particles
     for (const p of this.particles) p.draw(this.ctx, this.cameraX);
@@ -1497,6 +1529,7 @@ class Game {
       this.ctx.restore();
     }
 
+    const barFill = this.sequence === "enter" ? Math.min(1, this.sequenceTime) : 1;
     // Boss Health Bar(s)
     if (this.bosses && this.bosses.length > 1) {
       const anyActive = this.bosses.some((b) => b.active);
@@ -1546,7 +1579,7 @@ class Game {
               grad.addColorStop(1, "#81ecec");
             }
             this.ctx.fillStyle = grad;
-            this.ctx.fillRect(barX, barY, barW * ratio, barH);
+            this.ctx.fillRect(barX, barY, barW * ratio * barFill, barH);
           }
         });
         this.ctx.restore();
@@ -1623,7 +1656,7 @@ class Game {
         grad.addColorStop(1, "#2d1810");
       }
       this.ctx.fillStyle = grad;
-      this.ctx.fillRect(barX, barY, barW * ratio, barH);
+      this.ctx.fillRect(barX, barY, barW * ratio * barFill, barH);
       this.ctx.restore();
     }
 

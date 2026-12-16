@@ -69,3 +69,26 @@ test('directional light, fog and flashes fall off by angle and distance', () => 
   assert.equal(world.lightAt([{x:0,y:0,r:100}], 100, 0), 0);
   assert.equal(world.lightAt([{x:0,y:0,r:100}], 0, 0), 1);
 });
+
+import { createBoss } from '../js/entities.js';
+
+test('all bosses transition once through entrance, battle, breakup and settlement', () => {
+  sounds.muted = true;
+  for (let stage = 0; stage < 7; stage++) {
+    for (const b of createBoss(stage, 3, 90)) {
+      b.activate(0);
+      const particles = [];
+      let count = 0;
+      const tick = () => b.update(1/60, 0, new Player(30, 90), [], particles, () => count++);
+      assert.equal(world.bossPhase(b), 'enter');
+      assert.equal(b.takeDamage(999, particles), false);
+      for (let i=0; i<400 && b.entering; i++) tick();
+      assert.equal(world.bossPhase(b), 'fight');
+      b.takeDamage(9999, particles);
+      assert.equal(world.bossPhase(b), 'break');
+      for (let i=0; i<300; i++) tick();
+      assert.equal(count, 1);
+      assert.equal(world.bossPhase(b), 'off');
+    }
+  }
+});

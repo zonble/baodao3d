@@ -1,3 +1,4 @@
+import { cup, shell } from './bossScene.js';
 import { FlightPose } from './world.js';
 import { paint } from "./mesh.js";
 import { isEntityVisible, steerEnemyLeft } from "./gameplayRules.js?v=9";
@@ -1353,7 +1354,6 @@ export class Boss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -1471,6 +1471,7 @@ export class Boss {
 
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
+    this.sloshUntil = this.timer + .55;
     this.hp -= amount;
     sounds.playHit(this);
 
@@ -1497,11 +1498,11 @@ export class Boss {
     return false;
   }
 
-  draw(ctx, camX) {
+  draw(ctx, camX, reduced = false) {
     if (!this.alive || !this.active) return;
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
-    paint(ctx, models.boba, x, y, this.w, this.h, { yaw: -.2 + Math.sin(this.timer * 1.1) * .12 });
+    cup(ctx, this, x, y, reduced);
     if (this.dying || (!this.charging && this.strawFlash <= 0)) return;
     const phase = this.charging ? this.attackPhase % 3 + 1 : this.firePhase;
     const muzzle = this.attackMuzzle(phase);
@@ -1627,7 +1628,6 @@ export class IronEggBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -1749,11 +1749,12 @@ export class IronEggBoss {
     return false;
   }
 
-  draw(ctx, camX) {
+  draw(ctx, camX, reduced = false) {
     if (!this.alive || !this.active) return;
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
-    paint(ctx, models.egg, x, y, this.w, this.h);
+    shell(ctx, this, x, y, reduced);
+    if (this.dying || this.entering) return;
     for (const egg of this.quailEggs) {
       paint(ctx, models.egg, x + Math.cos(egg.angle) * this.orbitRadius,
         y + Math.sin(egg.angle) * this.orbitRadius, 22, 30, { roll: egg.angle });
@@ -1885,7 +1886,6 @@ export class GongwanBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -2110,7 +2110,6 @@ export class GiantGunBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -2368,7 +2367,6 @@ export class GiantAirlinerBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -2568,7 +2566,6 @@ export class ChristmasTreeBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -2758,7 +2755,6 @@ export class DanDanBurgerBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
@@ -2940,7 +2936,6 @@ export class DanDanVermicelliBoss {
       }
       if (this.dyingTimer <= 0) {
         this.alive = false;
-        sounds.playVictory();
         if (onDefeated) onDefeated();
       }
       return;
