@@ -1,3 +1,4 @@
+import { wrap, occlusion, project } from './world.js';
 import { box, mesh, paint } from "./mesh.js";
 
 const materials = [0x839696, 0xa07a71, 0x748aa0, 0x859176, 0x929aa3, 0x827395, 0xa28a77];
@@ -28,33 +29,90 @@ export function terrainTile(ctx, x, y, size, stage, column, row, openAbove, open
   }
 }
 
-const structure = materials.map((color, stage) => {
-  const model = mesh();
-  box(model, 0, .13, 0, .78, .74, .56, color);
-  box(model, -.07, -.22, -.034, .43, .24, .39, color);
-  if ([0, 5, 6].includes(stage)) {
-    box(model, -.07, -.39, -.034, .28, .22, .29, color);
-    box(model, -.07, -.5, -.034, .08, .24, .083, color);
+
+function block(w, h, d, color) {
+  const m = mesh();
+  box(m, 0, 0, 0, w, h, d, color);
+  return m;
+}
+
+export const skyline = [0x476576, 0x435364, 0x586977, 0x355560].map((color, index) => {
+  const h = 148 + index * 39;
+  const m = block(98, h, 82, color);
+  box(m, -10, -h / 2 - 10, 5, 48, 20, 44, 0x8299a2);
+  for (let i = 0; i < 6; i++) {
+    box(m, 0, -h / 2 + 18 + i * (h / 7), 42, 86, 5, 2, i === index ? 0xffcd83 : 0x87b7bb);
   }
-  for (let row = 0; row < 2; row++) {
-    box(model, 0, .06 + row * .13, .29, .64, .028, .025, 0x657f83);
-  }
-  return model;
+  return m;
 });
 
-// Distant scenery drifts separately from collision terrain.
-export function drawStructures(ctx, cameraX, stage, viewW, viewH) {
+export const taipei = mesh();
+box(taipei, 0, 240, 0, 106, 180, 95, 0x275b68);
+for (let i = 0; i < 8; i++) {
+  const y = 129 - i * 46;
+  box(taipei, 0, y, 0, 80, 44, 80, 0x33818a);
+  box(taipei, 0, y - 13, 0, 90, 20, 90, 0x36717b);
+  box(taipei, 0, y - 22, 0, 94, 3, 94, 0x96dfcd);
+}
+box(taipei, 0, -243, 0, 36, 55, 36, 0x67a3a2);
+box(taipei, 0, -302, 0, 5, 72, 5, 0xffd5a0);
+
+const train = block(92, 18, 17, 0xd2e5ea);
+box(train, 0, -1, 9, 86, 7, 1, 0x163952);
+box(train, 0, 5, 9, 92, 3, 1, 0x22a8ec);
+const cars = [0xffb245, 0x68d5cf, 0xe7dcea].map(color => block(24, 9, 12, color));
+const pier = block(16, 114, 22, 0x354155);
+const deck = block(140, 10, 42, 0x55667f);
+
+export function drawStructures(ctx, cameraX, stage, camera, time) {
   ctx.save();
-  ctx.globalAlpha = .42;
-  const travel = cameraX * .46;
-  const spacing = 158;
-  for (let i = Math.floor(travel / spacing) - 1; i * spacing < travel + viewW + spacing; i++) {
-    const variation = (Math.sin(i * 83.13) + 1) / 2;
-    const x = i * spacing - travel + Math.sin(i * 29.71) * 33;
-    const width = 85 + variation * 40;
-    const height = 38 + (1 - variation) * 36;
-    // Sink the bases below the frame so the scenery reads as a distant skyline.
-    paint(ctx, structure[stage], x, viewH - height * .27, width, height);
+  ctx.globalAlpha = .72;
+  ctx.fillStyle = '#273448';
+  ctx.fillRect(0, 383, 800, 97);
+  const travel = cameraX * .78;
+  for (let i = Math.floor(travel / 145) - 4; i * 145 < travel + 1430; i++) {
+    const index = wrap(i * 7 + stage, 4);
+    paint(ctx, skyline[index], i * 145 - travel, 498 + index * 6, 1, 1.4, { z: -485, pitch: .12, yaw: -.32 });
   }
+  ctx.globalAlpha = .9;
+  for (let i = -1; i < 9; i++) {
+    const x = i * 140 - wrap(cameraX, 140);
+    const opts = { z: -180, yaw: 0, pitch: .15 };
+    paint(ctx, pier, x, 492, 1, 1, opts);
+    paint(ctx, deck, x, 435, 1, 1, opts);
+  }
+  ctx.fillStyle = '#142336';
+  ctx.fillRect(0, 450, 800, 30);
+  ctx.fillStyle = '#809ba9';
+  for (let x = -wrap(cameraX, 48); x < 800; x += 48) ctx.fillRect(x, 470, 22, 2);
+  const lead = wrap(835 + time * 96 - cameraX, 1600) - 220;
+  for (let i = 0; i < 4; i++) {
+    paint(ctx, train, lead - i * 96, 420, 1, 1, { z: -180, yaw: 0, pitch: .12 });
+  }
+  for (let i = 0; i < 9; i++) {
+    const x = wrap(i * 153 - time * 82 - cameraX, 1270) - 210;
+    paint(ctx, cars[i % 3], x, 461, 1, 1, { yaw: 0, pitch: .26 });
+  }
+  ctx.restore();
+}
+
+export function drawForeground(ctx, camera, travel, playerX) {
+  const x = project(camera, wrap(920 - travel, 1280) - 240, 0, 156).x;
+  ctx.save();
+  ctx.globalAlpha = occlusion(x, playerX);
+  ctx.fillStyle = '#0a1421';
+  ctx.fillRect(x, 0, 18, 480);
+  ctx.fillRect(x - 42, 44, 100, 9);
+  ctx.strokeStyle = '#0a1421';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(x - 1100, -60);
+  ctx.quadraticCurveTo(x - 400, 150, x, 48);
+  ctx.quadraticCurveTo(x + 470, 174, x + 1200, -60);
+  ctx.stroke();
+  ctx.fillRect(x - 34, 70, 32, 94);
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillStyle = '#ffcc8c';
+  [...'寶島茶'].forEach((c, i) => ctx.fillText(c, x - 28, 94 + 26 * i));
   ctx.restore();
 }

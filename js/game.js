@@ -1,5 +1,5 @@
 // Simulation, input and presentation for 寶島風情畫 3D
-import { drawStructures, terrainTile } from "./scene.js";
+import { drawForeground, drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
 import { view } from "./world.js";
 import { setView, setHitFlash } from "./mesh.js";
@@ -1203,7 +1203,7 @@ class Game {
     this.ctx.save();
     this.ctx.translate(sx * .2, sy * .2);
     this.drawBackground();
-    drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, this.viewW, this.viewH);
+    drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, camera, this.weatherTime);
     if (this.state !== "TITLE") {
       drawWeather(this.ctx, this.weather, this.viewW, this.viewH, this.weatherTime, reducedMotion);
     }
@@ -1254,6 +1254,7 @@ class Game {
     for (const item of this.items) item.draw(this.ctx, this.cameraX);
 
     for (const blast of this.combat.blasts) blast.draw(this.ctx, this.cameraX, reducedMotion);
+    if (!reducedMotion) drawForeground(this.ctx, camera, this.cameraX, this.player.x - this.cameraX);
     // 8. Draw Bullets
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 

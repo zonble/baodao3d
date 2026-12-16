@@ -55,3 +55,9 @@ test('approach and evasive rolls are harmless and only one kill is possible', ()
   assert.ok(e.takeDamage(1, []));
   assert.equal(e.takeDamage(1, []), false);
 });
+
+test('traffic wraps and near pylons fade across the playfield', () => {
+  assert.equal(world.wrap(-1, 800), 799);
+  assert.equal(world.wrap(800, 800), 0);
+  assert.ok(world.occlusion(200, 210) < world.occlusion(200, 650));
+});

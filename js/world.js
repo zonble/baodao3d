@@ -43,3 +43,9 @@ export class FlightPose {
     };
   }
 }
+
+export const wrap = (value, span) => ((value % span) + span) % span;
+
+export function occlusion(x, playerX) {
+  return .055 + .24 * Math.min(1, Math.max(0, (Math.abs(playerX - x) - 55) / 125));
+}
