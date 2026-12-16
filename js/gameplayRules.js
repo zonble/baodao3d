@@ -38,3 +38,39 @@ export function findRespawnY(terrain, tileSize, left, right, height, minY, maxY,
   }
   return nearestY;
 }
+
+// Keep vertical steering inside the opening that contains the aircraft.
+export function steerEnemyLeft(enemy, terrain, size, distance, desiredY, dt) {
+  const { x, y, w, h } = enemy;
+  const first = Math.max(0, Math.floor(x / size));
+  const end = Math.ceil((x + w) / size);
+  let top = 0;
+  let bottom = terrain.length * size;
+  for (let r = 0; r < terrain.length; r++) {
+    if (!terrain[r].slice(first, end).some(Boolean)) continue;
+    if ((r + 1) * size <= y) top = (r + 1) * size;
+    else if (r * size >= y + h) {
+      bottom = r * size;
+      break;
+    }
+  }
+
+  const lane = left => findRespawnY(terrain, size, left, x + w, h, top, bottom, desiredY);
+  // Shorten the preview at staggered walls so we can round the first corner.
+  const nextX = x - distance;
+  const target = lane(Math.min(nextX, x - size * 1.5)) ?? lane(nextX) ?? lane(x);
+  if (target === null) return;
+  const step = 180 * dt;
+  enemy.y = y + Math.max(-step, Math.min(step, target - y));
+
+  // Sweep the full width before advancing, stopping flush against a wall.
+  for (let c = Math.floor(x / size) - 1; c >= Math.max(0, Math.floor(nextX / size)); c--) {
+    for (let r = Math.floor(enemy.y / size); r < Math.ceil((enemy.y + h) / size); r++) {
+      if (terrain[r][c]) {
+        enemy.x = (c + 1) * size;
+        return;
+      }
+    }
+  }
+  enemy.x = nextX;
+}
