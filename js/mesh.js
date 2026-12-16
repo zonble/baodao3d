@@ -100,7 +100,14 @@ export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll =
     ctx.moveTo(points[first][0], points[first][1]);
     for (const i of rest) ctx.lineTo(points[i][0], points[i][1]);
     ctx.closePath();
-    ctx.fillStyle = color;
+    ctx.fillStyle = flashing.has(ctx) ? "#fffbea" : color;
     ctx.fill();
   }
+}
+
+const flashing = new WeakSet();
+
+export function setHitFlash(ctx, enabled) {
+  if (enabled) flashing.add(ctx);
+  else flashing.delete(ctx);
 }

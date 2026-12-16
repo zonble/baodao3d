@@ -1,12 +1,15 @@
 // Simulation, input and presentation for 寶島風情畫 3D
-import { drawStructures, terrainTile } from "./scene.js?v=2";
-import { setCameraPitch } from "./mesh.js?v=2";
+import { drawStructures, terrainTile } from "./scene.js?v=4";
+import { Combat } from "./combat.js?v=1";
+import { setCameraPitch, setHitFlash } from "./mesh.js?v=3";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
-import { sounds } from "./audio.js?v=4";
+import { sounds } from "./audio.js?v=5";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
-import { isEntityVisible, playerViewportBounds } from "./gameplayRules.js";
+import { findRespawnY, isEntityVisible, playerViewportBounds } from "./gameplayRules.js?v=8";
+import { chooseWeather, drawWeather } from "./weather.js";
 import {
   TILE_SIZE,
+  RESPAWN_ENTRY_SECONDS,
   checkAABB,
   Player,
   Bullet,
@@ -23,7 +26,7 @@ import {
   Shard,
   Shockwave,
   FloatingText,
-} from "./entities.js?v=4";
+} from "./entities.js?v=12";
 
 class Game {
   constructor() {
@@ -131,8 +134,9 @@ class Game {
         glow: "#fbc531",
       },
     ];
-    this.bgImage = document.createElement("canvas");
-    this.bgLoaded = false;
+    this.stageBackgroundCache = new Map();
+    this.weather = null;
+    this.weatherTime = 0;
 
     this.setupInputs();
     document.addEventListener("visibilitychange", () => {
@@ -148,7 +152,7 @@ class Game {
 
   initLevel(keepPlayerStats = false) {
     this.currentLevelData = LEVELS[this.currentLevelIndex];
-    this.loadStageBackground();
+    this.prepareStageBackground(this.currentLevelIndex);
 
     this.worldCols = this.currentLevelData.cols;
     this.worldRows = this.currentLevelData.rows;
@@ -176,6 +180,7 @@ class Game {
       this.player.shield = this.player.maxShield;
       this.player.invulnerableTimer = 3.0;
       this.player.respawnProgress = null;
+      this.player.respawnRoute = null;
     } else {
       this.player = new Player(
         startC * TILE_SIZE + 10,
@@ -206,6 +211,7 @@ class Game {
     this.boss = this.bosses[0];
 
     this.bullets = [];
+    this.combat = new Combat();
     this.particles = [];
     this.items = (this.currentLevelData.items || []).map(
       (it) =>
@@ -251,22 +257,25 @@ class Game {
     }
   }
 
-  loadStageBackground() {
-    this.bgLoaded = false;
-    const levelIndex = this.currentLevelIndex;
+  prepareStageBackground(levelIndex) {
+    if (this.stageBackgroundCache.has(levelIndex)) return;
+    this.stageBackgroundCache.set(levelIndex, null);
     const photo = new Image();
+    photo.decoding = "async";
+    photo.onerror = () => this.stageBackgroundCache.delete(levelIndex);
     photo.onload = () => {
-      if (this.currentLevelIndex !== levelIndex) return;
-      this.bgImage.width = photo.naturalWidth;
-      this.bgImage.height = photo.naturalHeight;
-      const ctx = this.bgImage.getContext("2d");
-      ctx.drawImage(photo, 0, 0);
+      const background = document.createElement("canvas");
+      const aspect = photo.naturalWidth / photo.naturalHeight;
+      background.width = Math.ceil(Math.max(this.viewW * 1.35, this.viewH * aspect));
+      background.height = Math.ceil(background.width / aspect);
+      const ctx = background.getContext("2d");
+      ctx.drawImage(photo, 0, 0, background.width, background.height);
       ctx.save();
       ctx.globalCompositeOperation = "saturation";
       ctx.fillStyle = "rgba(128, 128, 128, 0.55)";
-      ctx.fillRect(0, 0, this.bgImage.width, this.bgImage.height);
+      ctx.fillRect(0, 0, background.width, background.height);
       ctx.restore();
-      this.bgLoaded = true;
+      this.stageBackgroundCache.set(levelIndex, background);
     };
     photo.src = this.stageBackgrounds[levelIndex];
   }
@@ -278,8 +287,11 @@ class Game {
     this.enemiesDefeated = 0;
     this.initLevel(false);
     this.state = "PLAYING";
+    this.startStageWeather();
     this.stageIntroTimer = 3.5;
     sounds.startBgm(this.currentLevelIndex);
+    this.lastTime = performance.now();
+    this.simulationTime = 0;
   }
 
   nextStage() {
@@ -287,7 +299,10 @@ class Game {
     this.currentLevelIndex = (this.currentLevelIndex + 1) % LEVELS.length;
     this.initLevel(true); // Keep score, lives, weapon level, bombs!
     this.state = "PLAYING";
+    this.startStageWeather();
     sounds.startBgm(this.currentLevelIndex);
+    this.lastTime = performance.now();
+    this.simulationTime = 0;
   }
 
   switchLevel(index) {
@@ -295,6 +310,11 @@ class Game {
     this.currentLevelIndex = index;
     this.initLevel(false);
     this.state = "TITLE";
+  }
+
+  startStageWeather() {
+    this.weather = chooseWeather(this.weather?.name);
+    this.weatherTime = 0;
   }
 
   getPlayerViewportBounds() {
@@ -307,6 +327,27 @@ class Game {
       this.viewH,
       isMobileLandscape,
     );
+  }
+
+  findPlayerRespawnRoute(bounds, bossStopX) {
+    const { w, h, y } = this.player;
+    const startX = this.cameraX - w - 16;
+    const scrollDistance = this.cameraLocked ? 0 :
+      Math.min(bossStopX - this.cameraX, this.scrollSpeed * RESPAWN_ENTRY_SECONDS);
+    const endX = bounds.minX + 56 + scrollDistance;
+    const safeY = findRespawnY(this.terrainGrid, TILE_SIZE, startX, endX + w,
+      h, bounds.minY, bounds.maxY, y);
+    if (safeY !== null) return { startX, endX, y: safeY };
+
+    // A wall can seal the left route, even after the camera stops for a boss.
+    // Find a short clear approach inside the viewport in that case.
+    const advance = 28;
+    for (let x = bounds.minX + scrollDistance; x + advance + w <= bounds.maxX; x += TILE_SIZE / 2) {
+      const laneY = findRespawnY(this.terrainGrid, TILE_SIZE, x, x + advance + w,
+        h, bounds.minY, bounds.maxY, y);
+      if (laneY !== null) return { startX: x, endX: x + advance, y: laneY, fadeIn: true };
+    }
+    return null;
   }
 
   setupInputs() {
@@ -569,7 +610,7 @@ class Game {
         e.x >= this.cameraX - 50 &&
         e.x <= this.cameraX + this.viewW + 50
       ) {
-        if (e.takeDamage(5, this.particles)) {
+        if (this.combat.hit(e, 5, this.particles, e instanceof Turret)) {
           this.score += e.scoreValue;
           this.enemiesDefeated++;
         }
@@ -579,13 +620,21 @@ class Game {
     // Damage Bosses if active
     for (const b of this.bosses) {
       if (b.alive && b.active) {
-        b.takeDamage(15, this.particles);
+        this.combat.hit(b, 15, this.particles, true);
       }
     }
   }
 
   spawnDrop(x, y) {
-    if (Math.random() < 0.28) {
+    const roll = Math.random();
+    const extraLifeChance = 0.0075;
+    const barrageChance = 0.005;
+    const regularDropChance = 0.14;
+    if (roll < extraLifeChance) {
+      this.items.push(new DropItem(x, y, "1UP"));
+    } else if (roll < extraLifeChance + barrageChance) {
+      this.items.push(new DropItem(x, y, "W"));
+    } else if (roll < extraLifeChance + barrageChance + regularDropChance) {
       const types = ["P", "P", "S", "B", "H"];
       const chosen = types[Math.floor(Math.random() * types.length)];
       this.items.push(new DropItem(x, y, chosen));
@@ -618,6 +667,10 @@ class Game {
     }
     if (this.state !== "PLAYING") return;
 
+    dt = this.combat.advance(dt);
+    if (!dt) return;
+    sounds.listener = { left: this.cameraX, width: this.viewW, player: this.player };
+    this.weatherTime += dt;
     const pitchDuration = 1.6;
     this.cameraPitchTimer += dt;
     if (this.cameraPitchTimer >= pitchDuration) {
@@ -663,6 +716,9 @@ class Game {
 
     if (this.stageIntroTimer > 0) {
       this.stageIntroTimer -= dt;
+      if (this.stageIntroTimer <= 0 && this.currentLevelIndex + 1 < LEVELS.length) {
+        this.prepareStageBackground(this.currentLevelIndex + 1);
+      }
     }
 
     // All active enemies list for collision and targeting
@@ -677,6 +733,11 @@ class Game {
       }
     }
 
+    const playerBounds = this.getPlayerViewportBounds();
+    const respawnRoute = this.player.respawnProgress === 0
+      ? this.findPlayerRespawnRoute(playerBounds, bossStopX)
+      : null;
+
     // Update Player
     this.player.update(
       dt,
@@ -687,7 +748,8 @@ class Game {
       this.particles,
       this.bullets,
       activeEnemies,
-      this.getPlayerViewportBounds(),
+      playerBounds,
+      respawnRoute,
     );
 
     // Player Terrain Collision (e blocks)
@@ -758,12 +820,12 @@ class Game {
       // Player Bullets hitting enemies
       if (!b.isEnemy && b.alive) {
         for (const e of activeEnemies) {
-          if (!isEntityVisible(e, this.cameraX, this.viewW)) continue;
+          if (!e.alive || e.dying || !isEntityVisible(e, this.cameraX, this.viewW)) continue;
           const eBox = { x: e.x, y: e.y, w: e.w, h: e.h };
           const bBox = { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h };
           if (checkAABB(bBox, eBox)) {
             b.alive = false;
-            if (e.takeDamage(b.damage, this.particles)) {
+            if (this.combat.hit(e, b.damage, this.particles, e instanceof Turret || this.bosses.includes(e), b)) {
               this.score += e.scoreValue;
               this.enemiesDefeated++;
               this.floatingTexts.push(
@@ -806,7 +868,7 @@ class Game {
         })
       ) {
         this.player.takeDamage(1, this.particles);
-        ex.takeDamage(2, this.particles);
+        this.combat.hit(ex, 2, this.particles, false);
       }
     }
 
@@ -825,7 +887,7 @@ class Game {
         })
       ) {
         this.player.takeDamage(1, this.particles);
-        es.takeDamage(2, this.particles);
+        this.combat.hit(es, 2, this.particles, false);
       }
     }
 
@@ -1014,6 +1076,16 @@ class Game {
           this.floatingTexts.push(
             new FloatingText(item.x, item.y, "BOMB +1", "#eb4d4b", 15),
           );
+        } else if (item.type === "1UP") {
+          this.player.lives++;
+          this.floatingTexts.push(
+            new FloatingText(item.x, item.y, "1UP!", "#b8f96c", 18),
+          );
+        } else if (item.type === "W") {
+          this.player.barrageTime = 8;
+          this.floatingTexts.push(
+            new FloatingText(item.x, item.y, "掃射 8 秒", "#ffa4ed", 18),
+          );
         } else if (item.type === "H") {
           this.player.shield = Math.min(
             this.player.maxShield,
@@ -1145,7 +1217,10 @@ class Game {
     this.ctx.save();
     this.ctx.translate(sx * .2, sy * .2);
     this.drawBackground();
-    drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, this.viewW);
+    drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, this.viewW, this.viewH);
+    if (this.state !== "TITLE") {
+      drawWeather(this.ctx, this.weather, this.viewW, this.viewH, this.weatherTime, reducedMotion);
+    }
     if (this.currentLevelIndex === 0 && this.boss.entering) {
       const bossX = this.boss.x - this.cameraX;
       const shadowX = bossX - 300;
@@ -1180,23 +1255,21 @@ class Game {
     // 3. Draw Traps
     for (const tr of this.traps) tr.draw(this.ctx, this.cameraX);
 
-    // 4. Draw Turrets
-    for (const tu of this.turrets) tu.draw(this.ctx, this.cameraX);
-
-    // 5. Draw Enemies X & S
-    for (const ex of this.enemiesX) ex.draw(this.ctx, this.cameraX);
-    for (const es of this.enemiesS) es.draw(this.ctx, this.cameraX);
-
-    // 6. Draw Bosses
-    for (const b of this.bosses) {
-      b.draw(this.ctx, this.cameraX);
+    for (const group of [this.turrets, this.enemiesX, this.enemiesS, this.bosses]) {
+      for (const enemy of group) {
+        const flash = !reducedMotion && this.combat.flashing(enemy);
+        if (flash) setHitFlash(this.ctx, true);
+        enemy.draw(this.ctx, this.cameraX);
+        if (flash) setHitFlash(this.ctx, false);
+      }
     }
 
     // 7. Draw Drop Items
     for (const item of this.items) item.draw(this.ctx, this.cameraX);
 
+    for (const blast of this.combat.blasts) blast.draw(this.ctx, this.cameraX, reducedMotion);
     // 8. Draw Bullets
-    for (const b of this.bullets) b.draw(this.ctx, this.cameraX);
+    for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 9. Draw Player
     this.player.draw(this.ctx, this.cameraX);
@@ -1215,16 +1288,11 @@ class Game {
   }
 
   drawBackground() {
-    if (this.bgLoaded) {
-      // 1. Scrolling Taipei Aerial Photo (台北空拍照)
-      const imgH = this.bgImage.height;
-      const imgW = this.bgImage.width;
-      const scaledH = this.viewH;
-      const scaledW = Math.max(this.viewW * 1.35, (imgW / imgH) * scaledH);
-      const height = scaledW * imgH / imgW;
+    const background = this.stageBackgroundCache.get(this.currentLevelIndex);
+    if (background) {
       const travel = Math.min(1, this.cameraX / this.worldWidth);
-      const offset = (scaledW - this.viewW) * travel;
-      this.ctx.drawImage(this.bgImage, -offset, (scaledH - height) / 2, scaledW, height);
+      const offset = (background.width - this.viewW) * travel;
+      this.ctx.drawImage(background, -offset, (this.viewH - background.height) / 2);
 
       const theme =
         this.stageThemes[this.currentLevelIndex] || this.stageThemes[0];
@@ -1379,7 +1447,8 @@ class Game {
 
       this.ctx.fillStyle = "#fbc531";
       this.ctx.font = "13px monospace";
-      this.ctx.fillText(introSub, this.viewW / 2, this.viewH / 2 + 20);
+      const weatherLabel = this.weather ? ` · ${this.weather.name}` : "";
+      this.ctx.fillText(introSub + weatherLabel, this.viewW / 2, this.viewH / 2 + 20);
       this.ctx.restore();
     }
 
@@ -1838,7 +1907,9 @@ class Game {
       `LIVES ${this.player.lives}`,
       `SHIELD ${this.player.shield}/${this.player.maxShield}`,
       `BOMB ${this.player.bombs}`,
-      `WEAPON LV${this.player.weaponLevel}`,
+      this.player.barrageTime > 0
+        ? `掃射 ${Math.ceil(this.player.barrageTime)}s`
+        : `WEAPON LV${this.player.weaponLevel}`,
     ];
     this.hudFields.forEach((field, index) => {
       if (field.textContent !== values[index]) field.textContent = values[index];
@@ -1847,7 +1918,7 @@ class Game {
 
   loop(currentTime) {
     // Substep simulation so bullets and the ship cannot skip through collision geometry.
-    const dt = Math.min(0.1, (currentTime - this.lastTime) / 1000);
+    const dt = Math.max(0, Math.min(0.1, (currentTime - this.lastTime) / 1000));
     this.lastTime = currentTime;
 
     const step = 1 / 60;

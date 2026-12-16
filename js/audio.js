@@ -1,6 +1,17 @@
 // Retro Web Audio API Synthesizer for 寶島風情畫
 import { TMD_BGM } from './bgmData.js';
 
+export function spatialMix(x, left, width, listener) {
+  return {
+    pan: Math.max(-.85, Math.min(.85, (x - left) / width * 1.7 - .85)),
+    volume: 1 / (1 + Math.abs(x - listener) / width),
+  };
+}
+
+export function shotPitch(random) {
+  return .95 + random * .1;
+}
+
 class SoundSystem {
   constructor() {
     this.ctx = null;
@@ -50,7 +61,24 @@ class SoundSystem {
     return this.muted;
   }
 
-  playLaser() {
+  combatBus(source) {
+    if (!source || !this.listener) return this.sfxGain;
+    const { left, width, player } = this.listener;
+    const mix = spatialMix(source.x + source.w / 2, left, width, player.x + player.w / 2);
+    const bus = this.ctx.createGain();
+    bus.gain.value = mix.volume;
+    if (this.ctx.createStereoPanner) {
+      const panner = this.ctx.createStereoPanner();
+      panner.pan.value = mix.pan;
+      bus.connect(panner);
+      panner.connect(this.sfxGain);
+    } else {
+      bus.connect(this.sfxGain);
+    }
+    return bus;
+  }
+
+  playLaser(source) {
     if (this.muted) return;
     this.ensureContext();
     const t = this.ctx.currentTime;
@@ -58,20 +86,21 @@ class SoundSystem {
     const gain = this.ctx.createGain();
 
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(880, t);
-    osc.frequency.exponentialRampToValueAtTime(160, t + 0.12);
+    const pitch = shotPitch(Math.random());
+    osc.frequency.setValueAtTime(880 * pitch, t);
+    osc.frequency.exponentialRampToValueAtTime(160 * pitch, t + 0.12);
 
     gain.gain.setValueAtTime(0.25, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.12);
 
     osc.connect(gain);
-    gain.connect(this.sfxGain);
+    gain.connect(this.combatBus(source));
 
     osc.start(t);
     osc.stop(t + 0.12);
   }
 
-  playEnemyLaser() {
+  playEnemyLaser(source) {
     if (this.muted) return;
     this.ensureContext();
     const t = this.ctx.currentTime;
@@ -79,20 +108,21 @@ class SoundSystem {
     const gain = this.ctx.createGain();
 
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(420, t);
-    osc.frequency.exponentialRampToValueAtTime(140, t + 0.15);
+    const pitch = shotPitch(Math.random());
+    osc.frequency.setValueAtTime(420 * pitch, t);
+    osc.frequency.exponentialRampToValueAtTime(140 * pitch, t + 0.15);
 
     gain.gain.setValueAtTime(0.2, t);
     gain.gain.exponentialRampToValueAtTime(0.01, t + 0.15);
 
     osc.connect(gain);
-    gain.connect(this.sfxGain);
+    gain.connect(this.combatBus(source));
 
     osc.start(t);
     osc.stop(t + 0.15);
   }
 
-  sweep(type, start, end, volume, duration, swell = false) {
+  sweep(type, start, end, volume, duration, swell = false, output = this.sfxGain) {
     if (this.muted) return;
     const ctx = this.ensureContext();
     const time = ctx.currentTime;
@@ -105,22 +135,23 @@ class SoundSystem {
     if (swell) gain.gain.exponentialRampToValueAtTime(volume, time + duration * 0.86);
     gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
     osc.connect(gain);
-    gain.connect(this.sfxGain);
+    gain.connect(output ?? this.sfxGain);
     osc.start(time);
     osc.stop(time + duration);
   }
 
-  playHit() {
+  playHit(source) {
     if (this.muted) return;
     const time = this.ensureContext().currentTime;
     if (time < (this.nextHitTime ?? 0)) return;
+    const output = this.combatBus(source);
     this.nextHitTime = time + 0.045;
-    this.sweep('triangle', 1640, 510, 0.15, 0.056);
-    this.sweep('square', 2730, 1180, 0.032, 0.028);
+    this.sweep('triangle', 1640, 510, 0.15, 0.056, false, output);
+    this.sweep('square', 2730, 1180, 0.032, 0.028, false, output);
   }
 
-  playPlayerExplosion() {
-    this.playExplosion(true);
+  playPlayerExplosion(source) {
+    this.playExplosion(true, source);
     this.sweep('triangle', 730, 58, 0.32, 0.23);
   }
 
@@ -133,15 +164,28 @@ class SoundSystem {
     if (!this.bgmGain || this.muted) return;
     const now = this.ctx.currentTime;
     const gain = this.bgmGain.gain;
-    gain.cancelAndHoldAtTime(now);
-    gain.linearRampToValueAtTime(0.37, now + 0.025);
-    gain.linearRampToValueAtTime(0.82, now + duration);
+    if (this.duckTarget !== gain || now >= this.duckEnd) {
+      this.duckTarget = gain;
+      this.duckLevel = gain.value;
+      this.duckEnd = now;
+    }
+    this.duckEnd = Math.max(this.duckEnd, now + duration);
+    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now);
+    else {
+      const current = gain.value;
+      gain.cancelScheduledValues(now);
+      gain.setValueAtTime(current, now);
+    }
+    gain.linearRampToValueAtTime(this.duckLevel * .45, now + .025);
+    gain.linearRampToValueAtTime(this.duckLevel, this.duckEnd);
   }
 
-  playExplosion(large = false) {
+  playExplosion(large = false, source) {
     if (this.muted) return;
     this.ensureContext();
-    this.sweep('sine', large ? 106 : 126, 33, large ? 0.34 : 0.19, large ? 0.46 : 0.19);
+    if (large) this.duckMusic(.6);
+    const output = this.combatBus(source);
+    this.sweep('sine', large ? 106 : 126, 33, large ? 0.34 : 0.19, large ? 0.46 : 0.19, false, output);
     const duration = large ? 0.6 : 0.25;
     const bufferSize = Math.floor(this.ctx.sampleRate * duration);
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
@@ -166,7 +210,7 @@ class SoundSystem {
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(this.sfxGain);
+    gain.connect(output);
 
     noise.start(t);
   }
