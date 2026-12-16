@@ -5,6 +5,7 @@ import * as models from "./models.js";
 import { sounds } from './audio.js?v=4';
 
 export const TILE_SIZE = 60;
+export const RESPAWN_ENTRY_SECONDS = 0.65;
 
 // Utility for AABB Collision
 export function checkAABB(a, b) {
@@ -440,8 +441,8 @@ export class Bullet {
       } else {
         // Laser bolt
         const grad = ctx.createLinearGradient(screenX - 10, this.y, screenX + 10, this.y);
-        grad.addColorStop(0, '#4facfe');
-        grad.addColorStop(1, '#00f2fe');
+        grad.addColorStop(0, this.type === 'barrage' ? '#985bfa' : '#4facfe');
+        grad.addColorStop(1, this.type === 'barrage' ? '#ffa4ed' : '#00f2fe');
         ctx.fillStyle = grad;
         ctx.fillRect(screenX - 10, this.y - 3, 20, 6);
 
@@ -460,7 +461,7 @@ export class DropItem {
     this.y = y;
     this.w = 24;
     this.h = 24;
-    this.type = type; // 'P': Power, 'S': Speed, 'B': Bomb, 'H': Heal
+    this.type = type;
     this.alive = true;
     this.isStatic = isStatic;
     this.vx = isStatic ? 0 : -30;
@@ -486,6 +487,7 @@ export class DropItem {
     if (this.type === 'S') bgColor = '#22a6b3';
     if (this.type === 'B') bgColor = '#eb4d4b';
     if (this.type === 'H') bgColor = '#6ab04c';
+    if (this.type === '1UP') bgColor = '#b8f96c';
 
     ctx.fillStyle = bgColor;
     ctx.shadowColor = bgColor;
@@ -498,8 +500,8 @@ export class DropItem {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px "Press Start 2P", monospace, sans-serif';
+    ctx.fillStyle = this.type === '1UP' ? '#18341d' : '#ffffff';
+    ctx.font = this.type === '1UP' ? 'bold 11px monospace' : 'bold 14px "Press Start 2P", monospace, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(this.type, 0, 1);
@@ -527,8 +529,10 @@ export class Player {
     this.maxWeaponLevel = 5;
     this.shootTimer = 0;
     this.shootCooldown = 0.14;
+    this.barrageTime = 0;
     this.invulnerableTimer = 2.0;
     this.respawnProgress = null;
+    this.respawnRoute = null;
     this.alive = true;
     this.score = 0;
     this.flameTimer = 0;
@@ -548,20 +552,21 @@ export class Player {
     return this.respawnProgress !== null;
   }
 
-  update(dt, input, camX, viewW, viewH, particles, bullets, enemies, viewportBounds = null) {
+  update(dt, input, camX, viewW, viewH, particles, bullets, enemies, viewportBounds = null, respawnRoute = null) {
     if (!this.alive) return;
 
     if (this.respawning) {
-      const progress = Math.min(1, this.respawnProgress + dt / 0.65);
-      const startX = camX - this.w - 16;
-      const endX = (viewportBounds?.minX ?? camX + 10) + 56;
+      this.respawnRoute ??= respawnRoute;
+      if (!this.respawnRoute) return;
+      const { startX, endX, y } = this.respawnRoute;
+      const progress = Math.min(1, this.respawnProgress + dt / RESPAWN_ENTRY_SECONDS);
       const easing = 1 - (1 - progress) ** 2;
       this.x = startX + (endX - startX) * easing;
-      this.y = Math.max(viewportBounds?.minY ?? 10,
-        Math.min(this.y, (viewportBounds?.maxY ?? viewH - 10) - this.h));
+      this.y = y;
       this.respawnProgress = progress;
       if (progress === 1) {
         this.respawnProgress = null;
+        this.respawnRoute = null;
         this.invulnerableTimer = 5;
       }
       return;
@@ -570,6 +575,7 @@ export class Player {
     if (this.invulnerableTimer > 0) {
       this.invulnerableTimer -= dt;
     }
+    this.barrageTime = Math.max(0, this.barrageTime - dt);
 
     // Input Movement
     let dx = input.touchMove?.x ?? 0;
@@ -624,6 +630,13 @@ export class Player {
     sounds.playLaser();
     const gunX = this.x + this.w;
     const gunY = this.y + this.h / 2;
+
+    if (this.barrageTime > 0) {
+      for (const angle of [-.66, -.46, -.26, .26, .46, .66]) {
+        bullets.push(new Bullet(gunX, gunY, 650 * Math.cos(angle),
+          650 * Math.sin(angle), false, 1, 'barrage'));
+      }
+    }
 
     if (this.weaponLevel === 1) {
       bullets.push(new Bullet(gunX, gunY, 650, 0, false, 1));
@@ -696,6 +709,7 @@ export class Player {
     this.onLoadoutLost?.(x, y, this.weaponLevel - 1, this.bombs);
     this.weaponLevel = 1;
     this.bombs = 0;
+    this.barrageTime = 0;
     this.lives--;
     this.invulnerableTimer = 0;
     if (this.lives <= 0) {
@@ -713,8 +727,11 @@ export class Player {
   }
 
   draw(ctx, camX) {
-    if (!this.alive || this.respawnProgress === 0 ||
-      (this.invulnerableTimer > 0 && Math.floor(Date.now() / 80) % 2 === 0)) return;
+    if (!this.alive || this.respawnProgress === 0) return;
+    ctx.save();
+    if (this.respawnRoute?.fadeIn) {
+      ctx.globalAlpha *= Math.min(1, this.respawnProgress * 2);
+    }
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
     const roll = this.vy / this.speed * .14;
@@ -725,12 +742,23 @@ export class Player {
     ctx.lineTo(x - 19, y + 3);
     ctx.fill();
     paint(ctx, models.ships[0], x, y, this.w, this.h, { roll, pitch: .42 });
-    if (this.shield > 1) {
-      ctx.strokeStyle = this.shield === 3 ? '#74e5ef88' : '#74e5ef47';
+    if (this.shield > 0) {
+      const protectedShip = this.respawning || this.invulnerableTimer > 0;
+      ctx.save();
+      ctx.strokeStyle = protectedShip ? '#adfaff' : '#74e5efbd';
+      ctx.fillStyle = protectedShip ? '#43ddff29' : '#43ddff13';
+      ctx.lineWidth = protectedShip ? 2.5 : 1.4;
       ctx.beginPath();
-      ctx.ellipse(x, y, 28, 16, roll, 0, Math.PI * 2);
+      ctx.ellipse(x, y, protectedShip ? 32 : 29, protectedShip ? 19 : 17, roll, 0, Math.PI * 2);
+      ctx.fill();
+      if (protectedShip) {
+        ctx.shadowColor = '#31dfff';
+        ctx.shadowBlur = 12;
+      }
       ctx.stroke();
+      ctx.restore();
     }
+    ctx.restore();
   }
 }
 

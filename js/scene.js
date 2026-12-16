@@ -36,21 +36,25 @@ const structure = materials.map((color, stage) => {
     box(model, -.07, -.39, -.034, .28, .22, .29, color);
     box(model, -.07, -.5, -.034, .08, .24, .083, color);
   }
-  for (let row = 0; row < 3; row++) {
-    box(model, 0, .05 + row * .105, .29, .67, .034, .025, 0x98d1d5);
+  for (let row = 0; row < 2; row++) {
+    box(model, 0, .06 + row * .13, .29, .64, .028, .025, 0x657f83);
   }
   return model;
 });
 
 // Distant scenery drifts separately from collision terrain.
-export function drawStructures(ctx, cameraX, stage, viewW) {
+export function drawStructures(ctx, cameraX, stage, viewW, viewH) {
   ctx.save();
-  ctx.globalAlpha = .55;
+  ctx.globalAlpha = .42;
   const travel = cameraX * .46;
-  for (let i = Math.floor(travel / 93) - 1; i * 93 < travel + viewW + 93; i++) {
+  const spacing = 158;
+  for (let i = Math.floor(travel / spacing) - 1; i * spacing < travel + viewW + spacing; i++) {
     const variation = (Math.sin(i * 83.13) + 1) / 2;
-    paint(ctx, structure[stage], i * 93 - travel, 414 + variation * 33,
-      85 + variation * 65, 39 + variation * 108);
+    const x = i * spacing - travel + Math.sin(i * 29.71) * 33;
+    const width = 85 + variation * 40;
+    const height = 38 + (1 - variation) * 36;
+    // Sink the bases below the frame so the scenery reads as a distant skyline.
+    paint(ctx, structure[stage], x, viewH - height * .27, width, height);
   }
   ctx.restore();
 }
