@@ -1072,7 +1072,7 @@ class Game {
             new FloatingText(item.x, item.y, "1UP!", "#b8f96c", 18),
           );
         } else if (item.type === "W") {
-          this.player.barrageTime = 8;
+          this.player.startBarrage();
           this.floatingTexts.push(
             new FloatingText(item.x, item.y, "掃射 8 秒", "#ffa4ed", 18),
           );
@@ -1251,7 +1251,7 @@ class Game {
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 9. Draw Player
-    this.player.draw(this.ctx, this.cameraX);
+    this.player.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 10. Draw Particles
     for (const p of this.particles) p.draw(this.ctx, this.cameraX);

@@ -13,3 +13,26 @@ test('depth changes scale while projection round trips on each plane', () => {
   assert.deepEqual(world.project(camera, 0, 480, 0), {x:0,y:480,k:1});
   assert.deepEqual(world.view(1,1,true), world.view(0,0,true));
 });
+
+import { Player, EnemyX } from '../js/entities.js';
+import { sounds } from '../js/audio.js?v=5';
+
+test('a barrage rolls once without affecting the hitbox; damage and wreck reset', () => {
+  sounds.muted = true;
+  const p = new Player(50, 80);
+  const hitbox = p.getHitbox();
+  p.startBarrage();
+  p.pose.advance(.32, 0, 0);
+  p.startBarrage();
+  assert.ok(p.pose.angles(false).pitch > Math.PI);
+  assert.deepEqual(p.getHitbox(), hitbox);
+  p.pose.advance(.4, 0, 0);
+  assert.equal(p.pose.spin, 0);
+  p.invulnerableTimer = 0;
+  p.takeDamage(1, []);
+  assert.ok(p.pose.kick > 0);
+  const debris = [];
+  p.destroy(debris);
+  assert.equal(p.pose.kick, 0);
+  assert.ok(debris.every(item => !item.update(1)));
+});

@@ -1,3 +1,4 @@
+import { FlightPose } from './world.js';
 import { paint } from "./mesh.js";
 import { isEntityVisible, steerEnemyLeft } from "./gameplayRules.js?v=9";
 import * as models from "./models.js";
@@ -537,7 +538,48 @@ export class DropItem {
 }
 
 // Player Ship
+class Wreck {
+  constructor(x, y) {
+    this.x = x;
+    this.y = y;
+    this.age = 0;
+  }
+
+  update(dt) {
+    this.age += dt;
+    return this.age < .62;
+  }
+
+  draw(ctx, camX) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const t = this.age / .62;
+    ctx.save();
+    ctx.globalAlpha = 1 - t;
+    for (let i = 0; i < 6; i++) {
+      const u = Math.max(0, t - i * .07);
+      const x = this.x - camX + u * 110;
+      const y = this.y + u * u * 245;
+      if (i === 0) {
+        paint(ctx, models.ships[0], x, y, 46, 24, { z: -600 * u, pitch: u * 6, roll: u * 4 });
+      } else {
+        ctx.fillStyle = i < 3 ? '#ffab43' : '#463b4688';
+        ctx.beginPath();
+        ctx.arc(400 + (x - 400) / (1 + u * .72), 220 + (y - 220) / (1 + u * .72), i * 2, 0, 7);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 export class Player {
+  pose = new FlightPose();
+
+  startBarrage() {
+    this.barrageTime = 8;
+    if (!this.pose.spin) this.pose.spin = .64;
+  }
+
   constructor(x, y, onLoadoutLost = null) {
     this.x = x;
     this.y = y;
@@ -618,6 +660,7 @@ export class Player {
       dy /= magnitude;
     }
 
+    this.pose.advance(dt, dx, dy);
     this.vx = dx * this.speed;
     this.vy = dy * this.speed;
 
@@ -698,6 +741,7 @@ export class Player {
   takeDamage(amount = 1, particles) {
     if (this.respawning || this.invulnerableTimer > 0 || !this.alive) return false;
 
+    this.pose.kick = .32;
     this.shield -= amount;
     if (this.shield <= 0) return this.destroy(particles);
 
@@ -723,6 +767,8 @@ export class Player {
 
     const x = this.x + this.w / 2;
     const y = this.y + this.h / 2;
+    this.pose = new FlightPose();
+    particles.push(new Wreck(x, y));
     sounds.playPlayerExplosion(this);
     particles.push(new Shockwave(x, y, 0, 0, '#ffc778', 96, .45));
     const colors = ['#fff1ba', '#ff9f43', '#ff5252'];
@@ -753,7 +799,7 @@ export class Player {
     return false;
   }
 
-  draw(ctx, camX) {
+  draw(ctx, camX, reduced = false) {
     if (!this.alive || this.respawnProgress === 0) return;
     ctx.save();
     if (this.respawnRoute?.fadeIn) {
@@ -761,14 +807,14 @@ export class Player {
     }
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
-    const roll = this.vy / this.speed * .14;
+    const angles = this.pose.angles(reduced);
     ctx.fillStyle = this.weaponLevel >= 3 ? '#ffba63' : '#7ff9f5';
     ctx.beginPath();
     ctx.moveTo(x - 19, y - 3);
     ctx.lineTo(x - 30 - Math.sin(performance.now() * .05) * 6, y);
     ctx.lineTo(x - 19, y + 3);
     ctx.fill();
-    paint(ctx, models.ships[0], x, y, this.w, this.h, { roll, pitch: .42 });
+    paint(ctx, models.ships[0], x, y, this.w, this.h, angles);
     if (this.shield > 0) {
       const protectedShip = this.respawning || this.invulnerableTimer > 0;
       ctx.save();
@@ -776,7 +822,7 @@ export class Player {
       ctx.fillStyle = protectedShip ? '#43ddff29' : '#43ddff13';
       ctx.lineWidth = protectedShip ? 2.5 : 1.4;
       ctx.beginPath();
-      ctx.ellipse(x, y, protectedShip ? 32 : 29, protectedShip ? 19 : 17, roll, 0, Math.PI * 2);
+      ctx.ellipse(x, y, protectedShip ? 32 : 29, protectedShip ? 19 : 17, angles.roll, 0, Math.PI * 2);
       ctx.fill();
       if (protectedShip) {
         ctx.shadowColor = '#31dfff';
