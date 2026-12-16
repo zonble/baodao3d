@@ -1,3 +1,4 @@
+import { Corridor, shouldEnter, drawCorridor } from './corridor.js';
 // Simulation, input and presentation for 寶島風情畫 3D
 import { drawForeground, drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
@@ -235,6 +236,8 @@ class Game {
 
     this.cameraX = 0;
     this.cameraLocked = false;
+    this.corridor = null;
+    this.visitedCorridor = false;
     this.sequenceTime = 0;
     this.sequence = null;
     this.climb = 0;
@@ -576,7 +579,7 @@ class Game {
   }
 
   triggerBomb() {
-    if (this.sequence || this.state !== "PLAYING" || !this.player.alive || this.player.respawning) return;
+    if (this.corridor || this.sequence || this.state !== "PLAYING" || !this.player.alive || this.player.respawning) return;
     if (this.player.bombs <= 0) return;
 
     this.player.bombs--;
@@ -676,6 +679,22 @@ class Game {
     }
     if (this.state !== "PLAYING") return;
 
+    if (!this.player.respawning && shouldEnter(this.currentLevelIndex, this.cameraX, this.visitedCorridor)) {
+      this.visitedCorridor = true;
+      this.corridor = new Corridor();
+    }
+    if (this.corridor) {
+      const p = this.player;
+      p.invulnerableTimer = Math.max(0, p.invulnerableTimer - dt);
+      if (this.corridor.update(dt, this.input, p.speed)) {
+        p.takeDamage(1, this.particles);
+      }
+      if (!p.alive || p.respawning || this.corridor.phase === "done") {
+        this.corridor = null;
+        p.invulnerableTimer = Math.max(1.2, p.invulnerableTimer);
+      }
+      return;
+    }
     const sequence = cinematic(this.bosses);
     this.sequenceTime = sequence && sequence === this.sequence ? this.sequenceTime + dt : 0;
     this.sequence = sequence;
@@ -1224,6 +1243,13 @@ class Game {
     const orbit = this.sequence ? Math.sin(this.sequenceTime * 2) : 0;
     const camera = view(this.climb, this.speedView, reducedMotion, orbit);
     lighting(camera, this, reducedMotion);
+    if (this.corridor?.phase === "flight") {
+      this.ctx.restore();
+      drawCorridor(this.ctx, this.corridor, this.player, this.cameraX, reducedMotion);
+      this.drawScreenTreatment();
+      this.drawOverlays();
+      return;
+    }
     setView(this.ctx, camera);
     const shake = reducedMotion ? 0 : this.screenShake;
     const sx = (Math.random() - .5) * shake;
@@ -1270,7 +1296,7 @@ class Game {
     const column = Math.floor((this.player.x + this.player.w / 2) / TILE_SIZE);
     const row = Math.floor((this.player.y + this.player.h / 2) / TILE_SIZE);
     const covered = this.terrainGrid[row - 1]?.[column] || this.terrainGrid[row - 2]?.[column];
-    if (this.player.alive && !this.player.respawning) {
+    if (!this.corridor && this.player.alive && !this.player.respawning) {
       let ground = row + 1;
       while (ground < this.worldRows && !this.terrainGrid[ground][column]) ground++;
       this.ctx.fillStyle = '#09172a80';
@@ -1301,9 +1327,9 @@ class Game {
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 9. Draw Player
-    if (!reducedMotion && this.sequence === "break") {
+    if (!this.corridor && !reducedMotion && this.sequence === "break") {
       flyThrough(this.ctx, this.player, this.cameraX, Math.min(1, this.sequenceTime / 3.2));
-    } else {
+    } else if (!this.corridor) {
       this.player.draw(this.ctx, this.cameraX, reducedMotion, covered);
     }
 
@@ -1316,6 +1342,7 @@ class Game {
     // 12. Lighting and overlays (Boss warning, HUD, States)
     setView(this.ctx, null);
     this.ctx.restore();
+    if (this.corridor) drawCorridor(this.ctx, this.corridor, this.player, this.cameraX, reducedMotion);
     this.drawScreenTreatment();
     this.drawOverlays();
   }

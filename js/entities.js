@@ -1,5 +1,5 @@
 import { cup, shell } from './bossScene.js';
-import { FlightPose } from './world.js';
+import { FlightPose, movement } from './world.js';
 import { paint } from "./mesh.js";
 import { isEntityVisible, steerEnemyLeft } from "./gameplayRules.js?v=9";
 import * as models from "./models.js";
@@ -648,19 +648,7 @@ export class Player {
     this.barrageTime = Math.max(0, this.barrageTime - dt);
 
     // Input Movement
-    let dx = input.touchMove?.x ?? 0;
-    let dy = input.touchMove?.y ?? 0;
-    if (input.left) dx -= 1;
-    if (input.right) dx += 1;
-    if (input.up) dy -= 1;
-    if (input.down) dy += 1;
-
-    const magnitude = Math.hypot(dx, dy);
-    if (magnitude > 1) {
-      dx /= magnitude;
-      dy /= magnitude;
-    }
-
+    const { dx, dy } = movement(input);
     this.pose.advance(dt, dx, dy);
     this.vx = dx * this.speed;
     this.vy = dy * this.speed;

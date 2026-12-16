@@ -86,3 +86,14 @@ export function cinematic(bosses) {
   if (active.length && active.every(b => b.dying)) return 'break';
   return active.some(b => b.entering) ? 'enter' : null;
 }
+
+export function movement(input) {
+  let dx = input.touchMove?.x ?? 0;
+  let dy = input.touchMove?.y ?? 0;
+  if (input.left) dx--;
+  if (input.right) dx++;
+  if (input.up) dy--;
+  if (input.down) dy++;
+  const length = Math.max(1, Math.hypot(dx, dy));
+  return { dx: dx / length, dy: dy / length };
+}
