@@ -29,11 +29,11 @@ test('an entity partially overlapping the viewport is visible', () => {
   assert.equal(isEntityVisible(entity, 0, 800), true);
 });
 
-test('mobile player bounds reserve space for the overlay controls', () => {
+test('mobile players can reach the same bottom edge as desktop players', () => {
   assert.deepEqual(playerViewportBounds(0, 800, 480, true), {
     minX: 34,
     maxX: 766,
     minY: 18,
-    maxY: 384
+    maxY: 470
   });
 });

@@ -4,7 +4,7 @@ import { setCameraPitch } from "./mesh.js?v=2";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=4";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
-import { findRespawnY, isEntityVisible, playerViewportBounds } from "./gameplayRules.js?v=7";
+import { findRespawnY, isEntityVisible, playerViewportBounds } from "./gameplayRules.js?v=8";
 import { chooseWeather, drawWeather } from "./weather.js";
 import {
   TILE_SIZE,
