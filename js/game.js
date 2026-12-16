@@ -1,6 +1,7 @@
 // Simulation, input and presentation for 寶島風情畫 3D
-import { drawStructures, terrainTile } from "./scene.js?v=3";
-import { setCameraPitch } from "./mesh.js?v=2";
+import { drawStructures, terrainTile } from "./scene.js?v=4";
+import { Combat } from "./combat.js?v=1";
+import { setCameraPitch, setHitFlash } from "./mesh.js?v=3";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=4";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
@@ -25,7 +26,7 @@ import {
   Shard,
   Shockwave,
   FloatingText,
-} from "./entities.js?v=9";
+} from "./entities.js?v=12";
 
 class Game {
   constructor() {
@@ -210,6 +211,7 @@ class Game {
     this.boss = this.bosses[0];
 
     this.bullets = [];
+    this.combat = new Combat();
     this.particles = [];
     this.items = (this.currentLevelData.items || []).map(
       (it) =>
@@ -608,7 +610,7 @@ class Game {
         e.x >= this.cameraX - 50 &&
         e.x <= this.cameraX + this.viewW + 50
       ) {
-        if (e.takeDamage(5, this.particles)) {
+        if (this.combat.hit(e, 5, this.particles, e instanceof Turret)) {
           this.score += e.scoreValue;
           this.enemiesDefeated++;
         }
@@ -618,7 +620,7 @@ class Game {
     // Damage Bosses if active
     for (const b of this.bosses) {
       if (b.alive && b.active) {
-        b.takeDamage(15, this.particles);
+        this.combat.hit(b, 15, this.particles, true);
       }
     }
   }
@@ -665,6 +667,8 @@ class Game {
     }
     if (this.state !== "PLAYING") return;
 
+    dt = this.combat.advance(dt);
+    if (!dt) return;
     this.weatherTime += dt;
     const pitchDuration = 1.6;
     this.cameraPitchTimer += dt;
@@ -815,12 +819,12 @@ class Game {
       // Player Bullets hitting enemies
       if (!b.isEnemy && b.alive) {
         for (const e of activeEnemies) {
-          if (!isEntityVisible(e, this.cameraX, this.viewW)) continue;
+          if (!e.alive || e.dying || !isEntityVisible(e, this.cameraX, this.viewW)) continue;
           const eBox = { x: e.x, y: e.y, w: e.w, h: e.h };
           const bBox = { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h };
           if (checkAABB(bBox, eBox)) {
             b.alive = false;
-            if (e.takeDamage(b.damage, this.particles)) {
+            if (this.combat.hit(e, b.damage, this.particles, e instanceof Turret || this.bosses.includes(e), b)) {
               this.score += e.scoreValue;
               this.enemiesDefeated++;
               this.floatingTexts.push(
@@ -1250,16 +1254,13 @@ class Game {
     // 3. Draw Traps
     for (const tr of this.traps) tr.draw(this.ctx, this.cameraX);
 
-    // 4. Draw Turrets
-    for (const tu of this.turrets) tu.draw(this.ctx, this.cameraX);
-
-    // 5. Draw Enemies X & S
-    for (const ex of this.enemiesX) ex.draw(this.ctx, this.cameraX);
-    for (const es of this.enemiesS) es.draw(this.ctx, this.cameraX);
-
-    // 6. Draw Bosses
-    for (const b of this.bosses) {
-      b.draw(this.ctx, this.cameraX);
+    for (const group of [this.turrets, this.enemiesX, this.enemiesS, this.bosses]) {
+      for (const enemy of group) {
+        const flash = !reducedMotion && this.combat.flashing(enemy);
+        if (flash) setHitFlash(this.ctx, true);
+        enemy.draw(this.ctx, this.cameraX);
+        if (flash) setHitFlash(this.ctx, false);
+      }
     }
 
     // 7. Draw Drop Items

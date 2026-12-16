@@ -1,4 +1,4 @@
-import { paint } from "./mesh.js?v=2";
+import { paint } from "./mesh.js?v=3";
 import { isEntityVisible } from "./gameplayRules.js";
 import * as models from "./models.js";
 // Game Entities for 寶島風情畫
