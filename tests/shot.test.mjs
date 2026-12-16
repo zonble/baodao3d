@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Bullet, Player } from '../js/entities.js?v=12';
-import { sounds } from '../js/audio.js?v=4';
+import { sounds } from '../js/audio.js?v=5';
 
 test('each fired round starts at its muzzle and trails opposite its velocity', () => {
   sounds.muted = true;

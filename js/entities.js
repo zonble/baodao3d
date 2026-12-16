@@ -2,7 +2,7 @@ import { paint } from "./mesh.js?v=3";
 import { isEntityVisible } from "./gameplayRules.js";
 import * as models from "./models.js";
 // Game Entities for 寶島風情畫
-import { sounds } from './audio.js?v=4';
+import { sounds } from './audio.js?v=5';
 
 export const TILE_SIZE = 60;
 export const RESPAWN_ENTRY_SECONDS = 0.65;
@@ -654,7 +654,7 @@ export class Player {
   }
 
   shoot(bullets, enemies) {
-    sounds.playLaser();
+    sounds.playLaser(this);
     const gunX = this.x + this.w;
     const gunY = this.y + this.h / 2;
 
@@ -701,7 +701,7 @@ export class Player {
     this.shield -= amount;
     if (this.shield <= 0) return this.destroy(particles);
 
-    sounds.playHit();
+    sounds.playHit(this);
     for (let i = 0; i < 9; i++) {
       particles.push(new Shard(
         this.x + this.w / 2,
@@ -723,7 +723,7 @@ export class Player {
 
     const x = this.x + this.w / 2;
     const y = this.y + this.h / 2;
-    sounds.playPlayerExplosion();
+    sounds.playPlayerExplosion(this);
     particles.push(new Shockwave(x, y, 0, 0, '#ffc778', 96, .45));
     const colors = ['#fff1ba', '#ff9f43', '#ff5252'];
     for (let i = 0; i < 22; i++) {
@@ -830,7 +830,7 @@ export class EnemyX {
       // Shoot slow bullet towards player near end of bobbing phase
       if (!this.shotFired && this.timer >= 1.0) {
         this.shotFired = true;
-        sounds.playEnemyLaser();
+        sounds.playEnemyLaser(this);
         const angle = Math.atan2(player.y - this.y, player.x - this.x);
         const speed = 150;
         bullets.push(new Bullet(this.x, this.y + this.h / 2, Math.cos(angle) * speed, Math.sin(angle) * speed, true));
@@ -862,13 +862,13 @@ export class EnemyX {
 
   takeDamage(amount, particles) {
     this.hp -= amount;
-    if (this.hp > 0) sounds.playHit();
+    if (this.hp > 0) sounds.playHit(this);
     for (let i = 0; i < 4; i++) {
       particles.push(new Shard(this.x + 15, this.y + 15, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, '#fbc531', 2.5, 0.2));
     }
     if (this.hp <= 0) {
       this.alive = false;
-      sounds.playExplosion();
+      sounds.playExplosion(false, this);
       return true;
     }
     return false;
@@ -931,7 +931,7 @@ export class SneakEnemyS {
       if (this.shootTimer > 0) {
         this.shootTimer -= dt;
         if (this.shootTimer <= 0) {
-          sounds.playEnemyLaser();
+          sounds.playEnemyLaser(this);
           const angle = Math.atan2(player.y - this.y, player.x - this.x);
           bullets.push(new Bullet(this.x + this.w, this.y + this.h / 2, Math.cos(angle) * 140, Math.sin(angle) * 140, true));
         }
@@ -951,10 +951,10 @@ export class SneakEnemyS {
 
   takeDamage(amount, particles) {
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
     if (this.hp <= 0) {
       this.alive = false;
-      sounds.playExplosion();
+      sounds.playExplosion(false, this);
       return true;
     }
     return false;
@@ -1026,7 +1026,7 @@ export class Turret {
     this.shootTimer -= dt;
     if (this.shootTimer <= 0) {
       this.shootTimer = this.shootCooldown;
-      sounds.playEnemyLaser();
+      sounds.playEnemyLaser(this);
       const muzzleX = this.x + 20 + Math.cos(this.angle) * 25;
       const muzzleY = this.y + 20 + Math.sin(this.angle) * 25;
       const speed = 140;
@@ -1041,10 +1041,10 @@ export class Turret {
 
   takeDamage(amount, particles) {
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
     if (this.hp <= 0) {
       this.alive = false;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       return true;
     }
     return false;
@@ -1229,7 +1229,7 @@ export class Boss {
       this.dyingTimer -= dt;
       // Chain explosions, leaking milk tea and bursting boba!
       if (Math.random() < 0.7) {
-        sounds.playExplosion(Math.random() < 0.35);
+        sounds.playExplosion(Math.random() < 0.35, this);
         // Fire & smoke
         particles.push(new Particle(
           this.x + Math.random() * this.w,
@@ -1325,7 +1325,7 @@ export class Boss {
   }
 
   firePearl({ x, y, angle, speed }, bullets) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     const spread = angle + (Math.random() - 0.5) * 0.25;
     bullets.push(new Bullet(x, y, Math.cos(spread) * speed, Math.sin(spread) * speed, true, 1, 'boba'));
   }
@@ -1382,7 +1382,7 @@ export class Boss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     // Boba splash particles on hit
     for (let i = 0; i < 4; i++) {
@@ -1401,7 +1401,7 @@ export class Boss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.0;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       return true;
     }
     return false;
@@ -1504,7 +1504,7 @@ export class IronEggBoss {
       this.dyingTimer -= dt;
       // Heavy explosions, dark marinade splashes and cracked shell sparks!
       if (Math.random() < 0.75) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         particles.push(new Particle(
           this.x + Math.random() * this.w,
           this.y + Math.random() * this.h,
@@ -1593,7 +1593,7 @@ export class IronEggBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     const coreX = this.x + 30;
     const coreY = this.y + this.h / 2;
 
@@ -1634,7 +1634,7 @@ export class IronEggBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     // Metallic / Hardened rock sparks
     for (let i = 0; i < 4; i++) {
@@ -1653,7 +1653,7 @@ export class IronEggBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.2;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       return true;
     }
     return false;
@@ -1764,7 +1764,7 @@ export class GongwanBoss {
       this.dyingTimer -= dt;
       // High-intensity meatball broth explosion
       if (Math.random() < 0.8) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         particles.push(new Particle(
           this.x + Math.random() * this.w,
           this.y + Math.random() * this.h,
@@ -1844,7 +1844,7 @@ export class GongwanBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     const coreX = this.x + 20;
     const coreY = this.y + this.h / 2;
 
@@ -1909,7 +1909,7 @@ export class GongwanBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     // Broth and pork flecks
     for (let i = 0; i < 4; i++) {
@@ -1928,7 +1928,7 @@ export class GongwanBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.2;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       if (this.twin && this.twin.alive && !this.twin.dying) {
         this.twin.setEnraged();
       }
@@ -1989,7 +1989,7 @@ export class GiantGunBoss {
     if (this.dying) {
       this.dyingTimer -= dt;
       if (Math.random() < 0.8) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         particles.push(new Particle(
           this.x + Math.random() * this.w,
           this.y + Math.random() * this.h,
@@ -2083,7 +2083,7 @@ export class GiantGunBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     const muzzleX = this.x - 10;
     const muzzleY = this.y + 36;
 
@@ -2135,7 +2135,7 @@ export class GiantGunBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     // Metallic sparks
     for (let i = 0; i < 4; i++) {
@@ -2154,7 +2154,7 @@ export class GiantGunBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.6;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       return true;
     }
     return false;
@@ -2256,7 +2256,7 @@ export class GiantAirlinerBoss {
     if (this.dying) {
       this.dyingTimer -= dt;
       if (Math.random() < 0.85) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         particles.push(new Particle(
           this.x + Math.random() * this.w,
           this.y + Math.random() * this.h,
@@ -2342,7 +2342,7 @@ export class GiantAirlinerBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     this.attackPhase = (this.attackPhase % 3) + 1;
 
     if (this.attackPhase === 1) {
@@ -2376,7 +2376,7 @@ export class GiantAirlinerBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     for (let i = 0; i < 4; i++) {
       particles.push(new Particle(
@@ -2394,7 +2394,7 @@ export class GiantAirlinerBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.8;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       return true;
     }
     return false;
@@ -2464,7 +2464,7 @@ export class ChristmasTreeBoss {
     if (this.dying) {
       this.dyingTimer -= dt;
       if (Math.random() < 0.9) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         const colors = ['#fbc531', '#ff4757', '#2ecc71', '#00f2fe', '#e056fd'];
         particles.push(new Particle(
           this.x + Math.random() * this.w,
@@ -2525,7 +2525,7 @@ export class ChristmasTreeBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     this.attackPhase = (this.attackPhase % 3) + 1;
     const starX = this.x + 30;
     const starY = this.y + 35;
@@ -2563,7 +2563,7 @@ export class ChristmasTreeBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     const colors = ['#fbc531', '#2ecc71', '#00f2fe', '#ffffff'];
     for (let i = 0; i < 4; i++) {
@@ -2582,7 +2582,7 @@ export class ChristmasTreeBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 4.0;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       return true;
     }
     return false;
@@ -2654,7 +2654,7 @@ export class DanDanBurgerBoss {
     if (this.dying) {
       this.dyingTimer -= dt;
       if (Math.random() < 0.85) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         const colors = ['#f39c12', '#e67e22', '#2ecc71', '#fff9e6', '#e74c3c'];
         particles.push(new Particle(
           this.x + Math.random() * this.w,
@@ -2708,7 +2708,7 @@ export class DanDanBurgerBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     this.attackPhase = (this.attackPhase % 3) + 1;
     const mouthX = this.x + 10;
     const mouthY = this.y + 60;
@@ -2744,7 +2744,7 @@ export class DanDanBurgerBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     const colors = ['#f39c12', '#fff9e6', '#2ecc71', '#e74c3c'];
     for (let i = 0; i < 4; i++) {
@@ -2763,7 +2763,7 @@ export class DanDanBurgerBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.5;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       if (this.twin && this.twin.alive && !this.twin.dying) {
         this.twin.setEnraged();
       }
@@ -2836,7 +2836,7 @@ export class DanDanVermicelliBoss {
     if (this.dying) {
       this.dyingTimer -= dt;
       if (Math.random() < 0.85) {
-        sounds.playExplosion(Math.random() < 0.4);
+        sounds.playExplosion(Math.random() < 0.4, this);
         const colors = ['#c0392b', '#800000', '#27ae60', '#f39c12', '#ffffff'];
         particles.push(new Particle(
           this.x + Math.random() * this.w,
@@ -2890,7 +2890,7 @@ export class DanDanVermicelliBoss {
   }
 
   executeAttack(player, bullets, particles) {
-    sounds.playEnemyLaser();
+    sounds.playEnemyLaser(this);
     this.attackPhase = (this.attackPhase % 3) + 1;
     const rimX = this.x + 10;
     const rimY = this.y + 40;
@@ -2925,7 +2925,7 @@ export class DanDanVermicelliBoss {
   takeDamage(amount, particles) {
     if (!this.active || this.entering || this.dying) return false;
     this.hp -= amount;
-    sounds.playHit();
+    sounds.playHit(this);
 
     const colors = ['#c0392b', '#800000', '#27ae60', '#f39c12'];
     for (let i = 0; i < 4; i++) {
@@ -2944,7 +2944,7 @@ export class DanDanVermicelliBoss {
       this.hp = 0;
       this.dying = true;
       this.dyingTimer = 3.5;
-      sounds.playExplosion(true);
+      sounds.playExplosion(true, this);
       if (this.twin && this.twin.alive && !this.twin.dying) {
         this.twin.setEnraged();
       }

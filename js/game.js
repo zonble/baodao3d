@@ -3,7 +3,7 @@ import { drawStructures, terrainTile } from "./scene.js?v=4";
 import { Combat } from "./combat.js?v=1";
 import { setCameraPitch, setHitFlash } from "./mesh.js?v=3";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
-import { sounds } from "./audio.js?v=4";
+import { sounds } from "./audio.js?v=5";
 import { fullscreenButtonLabel, resetInputState, touchMovement } from "./mobileExperience.js";
 import { findRespawnY, isEntityVisible, playerViewportBounds } from "./gameplayRules.js?v=8";
 import { chooseWeather, drawWeather } from "./weather.js";
@@ -669,6 +669,7 @@ class Game {
 
     dt = this.combat.advance(dt);
     if (!dt) return;
+    sounds.listener = { left: this.cameraX, width: this.viewW, player: this.player };
     this.weatherTime += dt;
     const pitchDuration = 1.6;
     this.cameraPitchTimer += dt;
