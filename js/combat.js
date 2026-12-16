@@ -1,4 +1,4 @@
-import { Shard } from './entities.js?v=13';
+import { Shard } from './entities.js';
 
 export class Combat {
   blasts = [];

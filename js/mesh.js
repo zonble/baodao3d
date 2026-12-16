@@ -1,10 +1,11 @@
-// Orthographic 3D rasterizer. The x/y origin stays on the gameplay plane.
+import { project } from './world.js';
+
 export const mesh = () => ({ vertices: [], faces: [] });
 
-const cameraPitchByContext = new WeakMap();
+const cameras = new WeakMap();
 
-export function setCameraPitch(ctx, pitch) {
-  cameraPitchByContext.set(ctx, pitch);
+export function setView(ctx, camera) {
+  cameras.set(ctx, camera);
 }
 
 function geometry(target, vertices, faces, color) {
@@ -72,11 +73,12 @@ export function hull(target, outline, depth, color) {
   ], color);
 }
 
-export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll = 0 } = {}) {
+export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll = 0, z = 0, depthScale = Math.min(sx, sy) } = {}) {
   const cy = Math.cos(yaw), sn = Math.sin(yaw);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const cr = Math.cos(roll), sr = Math.sin(roll);
-  const cameraPitch = cameraPitchByContext.get(ctx) ?? 0;
+  const camera = cameras.get(ctx);
+  const cameraPitch = camera?.pitch ?? 0;
   const cameraCos = Math.cos(cameraPitch), cameraSin = Math.sin(cameraPitch);
   const points = model.vertices.map(([vx, vy, vz]) => {
     const px = vx * cy + vz * sn;
@@ -84,11 +86,11 @@ export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll =
     const py = vy * cp - pz * sp;
     const rolledY = px * sr + py * cr;
     const depth = vy * sp + pz * cp;
-    return [
-      x + sx * (px * cr - py * sr),
-      y + sy * (rolledY * cameraCos - depth * cameraSin),
-      rolledY * cameraSin + depth * cameraCos,
-    ];
+    const worldX = x + sx * (px * cr - py * sr);
+    const worldY = y + sy * (rolledY * cameraCos - depth * cameraSin);
+    const worldZ = z + depthScale * (rolledY * cameraSin + depth * cameraCos);
+    const point = camera && depthScale ? project(camera, worldX, worldY, worldZ) : { x: worldX, y: worldY };
+    return [point.x, point.y, worldZ];
   });
   const faces = model.faces.map(face => ({
     ...face,
