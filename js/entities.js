@@ -842,19 +842,6 @@ export class EnemyX {
     if (this.hp <= 0) {
       this.alive = false;
       sounds.playExplosion();
-      particles.push(new Shockwave(this.x + this.w / 2, this.y + this.h / 2,
-        0, 0, '#ffad68', 35, .22));
-      for (let i = 0; i < 16; i++) {
-        particles.push(new Shard(
-          this.x + this.w / 2,
-          this.y + this.h / 2,
-          (Math.random() - 0.5) * 180,
-          (Math.random() - 0.5) * 180,
-          ['#e84118', '#ffbe55', '#fff1c5'][i % 3],
-          4 + Math.random() * 4,
-          0.35
-        ));
-      }
       return true;
     }
     return false;
@@ -941,17 +928,6 @@ export class SneakEnemyS {
     if (this.hp <= 0) {
       this.alive = false;
       sounds.playExplosion();
-      for (let i = 0; i < 18; i++) {
-        particles.push(new Particle(
-          this.x + this.w / 2,
-          this.y + this.h / 2,
-          (Math.random() - 0.5) * 180,
-          (Math.random() - 0.5) * 180,
-          '#9c88ff',
-          4,
-          0.35
-        ));
-      }
       return true;
     }
     return false;
@@ -1042,17 +1018,6 @@ export class Turret {
     if (this.hp <= 0) {
       this.alive = false;
       sounds.playExplosion(true);
-      for (let i = 0; i < 25; i++) {
-        particles.push(new Particle(
-          this.x + 20,
-          this.y + 20,
-          (Math.random() - 0.5) * 220,
-          (Math.random() - 0.5) * 220,
-          Math.random() < 0.5 ? '#ff793f' : '#33d9b2',
-          5,
-          0.45
-        ));
-      }
       return true;
     }
     return false;

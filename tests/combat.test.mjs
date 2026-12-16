@@ -25,3 +25,23 @@ test('hits refresh flash and only a large kill consumes simulation time once', (
   fx.hit({alive:true, takeDamage: () => true}, 1, [], false);
   assert.equal(fx.advance(.02), .02);
 });
+
+test('explosions stagger flash, shock, smoke and expire under sustained fire', () => {
+  const fx = new Combat();
+  const kill = large => fx.hit({alive:true, x:10, y:20, w:40, h:30, takeDamage:()=>true}, 1, [], large);
+  kill(false);
+  kill(true);
+  const [small, big] = fx.blasts;
+  assert.equal(big.phase, 'flash');
+  fx.advance(.09);
+  assert.equal(big.phase, 'fire');
+  fx.advance(.07);
+  assert.equal(big.phase, 'shock');
+  fx.advance(.35);
+  assert.equal(big.phase, 'smoke');
+  assert.ok(!fx.blasts.includes(small));
+  for (let i = 0; i < 100; i++) kill(true);
+  assert.equal(fx.blasts.length, 16);
+  fx.advance(1);
+  assert.equal(fx.blasts.length, 0);
+});

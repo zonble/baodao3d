@@ -867,7 +867,7 @@ class Game {
         })
       ) {
         this.player.takeDamage(1, this.particles);
-        ex.takeDamage(2, this.particles);
+        this.combat.hit(ex, 2, this.particles, false);
       }
     }
 
@@ -886,7 +886,7 @@ class Game {
         })
       ) {
         this.player.takeDamage(1, this.particles);
-        es.takeDamage(2, this.particles);
+        this.combat.hit(es, 2, this.particles, false);
       }
     }
 
@@ -1266,6 +1266,7 @@ class Game {
     // 7. Draw Drop Items
     for (const item of this.items) item.draw(this.ctx, this.cameraX);
 
+    for (const blast of this.combat.blasts) blast.draw(this.ctx, this.cameraX, reducedMotion);
     // 8. Draw Bullets
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX);
 
