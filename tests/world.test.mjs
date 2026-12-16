@@ -61,3 +61,11 @@ test('traffic wraps and near pylons fade across the playfield', () => {
   assert.equal(world.wrap(800, 800), 0);
   assert.ok(world.occlusion(200, 210) < world.occlusion(200, 650));
 });
+
+test('directional light, fog and flashes fall off by angle and distance', () => {
+  assert.ok(world.sun(0, -1, 0) > world.sun(0, 1, 0));
+  assert.ok(world.fog(-800) > world.fog(-10));
+  assert.equal(world.fog(400), 0);
+  assert.equal(world.lightAt([{x:0,y:0,r:100}], 100, 0), 0);
+  assert.equal(world.lightAt([{x:0,y:0,r:100}], 0, 0), 1);
+});

@@ -49,3 +49,28 @@ export const wrap = (value, span) => ((value % span) + span) % span;
 export function occlusion(x, playerX) {
   return .055 + .24 * Math.min(1, Math.max(0, (Math.abs(playerX - x) - 55) / 125));
 }
+
+export const sun = (x, y, z) => .7 + .35 * (-x * .3 - y * .52 + z * .79);
+export const fog = z => Math.max(0, Math.min(.68, -z / 2600));
+
+export function lightAt(lights, x, y) {
+  let intensity = 0;
+  for (const light of lights) {
+    const dx = x - light.x, dy = y - light.y;
+    intensity += Math.max(0, 1 - (dx * dx + dy * dy) / (light.r * light.r));
+  }
+  return Math.min(1, intensity);
+}
+
+export function lighting(camera, game, reduced) {
+  camera.lights = [];
+  camera.sunset = game.currentLevelIndex === 1;
+  if (reduced) return;
+  for (const b of game.combat.blasts) {
+    if (b.age < b.duration * .45 && camera.lights.length < 3) {
+      camera.lights.push({x:b.x - game.cameraX, y:b.y, r:b.radius * 4});
+    }
+  }
+  const shot = game.bullets.find(b => b.muzzle);
+  if (shot) camera.lights.push({x:shot.muzzle.x - game.cameraX, y:shot.muzzle.y, r:72});
+}

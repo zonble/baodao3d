@@ -799,7 +799,7 @@ export class Player {
     return false;
   }
 
-  draw(ctx, camX, reduced = false) {
+  draw(ctx, camX, reduced = false, covered = false) {
     if (!this.alive || this.respawnProgress === 0) return;
     ctx.save();
     if (this.respawnRoute?.fadeIn) {
@@ -808,6 +808,7 @@ export class Player {
     const x = this.x - camX + this.w / 2;
     const y = this.y + this.h / 2;
     const angles = this.pose.angles(reduced);
+    angles.shade = covered ? .69 : 1;
     ctx.fillStyle = this.weaponLevel >= 3 ? '#ffba63' : '#7ff9f5';
     ctx.beginPath();
     ctx.moveTo(x - 19, y - 3);

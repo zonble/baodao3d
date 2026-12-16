@@ -1,4 +1,4 @@
-import { project } from './world.js';
+import { project, lightAt, sun, fog } from './world.js';
 
 export const mesh = () => ({ vertices: [], faces: [] });
 
@@ -24,7 +24,11 @@ function geometry(target, vertices, faces, color) {
     const diffuse = Math.round((0.66 + 0.34 *
       (-normal[0] * .3 - normal[1] * .52 + normal[2] * .79) / length) * 12) / 12;
     const rgb = [16, 8, 0].map(shift => Math.round(((color >> shift) & 255) * diffuse));
-    target.faces.push({ indices: indices.map(i => i + start), color: `rgb(${rgb})` });
+    target.faces.push({
+      indices: indices.map(i => i + start), color: `rgb(${rgb})`,
+      normal: normal.map(value => value / length),
+      base: [color >> 16, (color >> 8) & 255, color & 255],
+    });
   }
 }
 
@@ -73,7 +77,7 @@ export function hull(target, outline, depth, color) {
   ], color);
 }
 
-export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll = 0, z = 0, depthScale = Math.min(sx, sy) } = {}) {
+export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll = 0, z = 0, shade = 1, depthScale = Math.min(sx, sy) } = {}) {
   const cy = Math.cos(yaw), sn = Math.sin(yaw);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const cr = Math.cos(roll), sr = Math.sin(roll);
@@ -96,13 +100,29 @@ export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll =
     ...face,
     depth: face.indices.reduce((sum, i) => sum + points[i][2], 0) / face.indices.length,
   })).sort((a, b) => a.depth - b.depth);
-  for (const { indices, color } of faces) {
+  const haze = fog(z);
+  const glow = camera?.lights ? lightAt(camera.lights, x, y) : 0;
+  const flash = flashing.has(ctx);
+  for (const { indices, color, normal, base } of faces) {
     ctx.beginPath();
     const [first, ...rest] = indices;
     ctx.moveTo(points[first][0], points[first][1]);
     for (const i of rest) ctx.lineTo(points[i][0], points[i][1]);
     ctx.closePath();
-    ctx.fillStyle = flashing.has(ctx) ? "#fffbea" : color;
+    let fill = color;
+    if (camera && normal && !flash) {
+      const [nx, ny, nz] = normal;
+      const ax = nx * cy + nz * sn, az = nz * cy - nx * sn;
+      const ay = ny * cp - az * sp;
+      const dz = ny * sp + az * cp;
+      const brightness = sun(ax * cr - ay * sr, ax * sr + ay * cr, dz) * shade * (1 - haze);
+      const rim = camera.sunset ? 42 * (1 - Math.abs(dz)) : 0;
+      const r = base[0] * brightness + haze * 141 + glow * 97 + rim;
+      const g = base[1] * brightness + haze * 174 + glow * 51 + rim * .5;
+      const b = base[2] * brightness + haze * 196 + glow * 12;
+      fill = `rgb(${r | 0},${g | 0},${b | 0})`;
+    }
+    ctx.fillStyle = flash ? "#fffbea" : fill;
     ctx.fill();
   }
 }

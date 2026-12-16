@@ -1,7 +1,7 @@
 // Simulation, input and presentation for 寶島風情畫 3D
 import { drawForeground, drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
-import { view } from "./world.js";
+import { view, lighting } from "./world.js";
 import { setView, setHitFlash } from "./mesh.js";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=5";
@@ -1195,6 +1195,7 @@ class Game {
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const orbit = this.boss.entering || this.boss.dying ? Math.sin(this.weatherTime * 2) : 0;
     const camera = view(this.climb, this.speedView, reducedMotion, orbit);
+    lighting(camera, this, reducedMotion);
     setView(this.ctx, camera);
     const shake = reducedMotion ? 0 : this.screenShake;
     const sx = (Math.random() - .5) * shake;
@@ -1238,6 +1239,19 @@ class Game {
       this.ctx.restore();
     }
 
+    const column = Math.floor((this.player.x + this.player.w / 2) / TILE_SIZE);
+    const row = Math.floor((this.player.y + this.player.h / 2) / TILE_SIZE);
+    const covered = this.terrainGrid[row - 1]?.[column] || this.terrainGrid[row - 2]?.[column];
+    if (this.player.alive && !this.player.respawning) {
+      let ground = row + 1;
+      while (ground < this.worldRows && !this.terrainGrid[ground][column]) ground++;
+      this.ctx.fillStyle = '#09172a80';
+      this.ctx.beginPath();
+      this.ctx.ellipse(this.player.x - this.cameraX + 26, Math.min(464, ground * TILE_SIZE + 3),
+        Math.max(9, 24 - (ground - row) * 2), 4, 0, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
+
     // 3. Draw Traps
     for (const tr of this.traps) tr.draw(this.ctx, this.cameraX);
 
@@ -1259,7 +1273,7 @@ class Game {
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 9. Draw Player
-    this.player.draw(this.ctx, this.cameraX, reducedMotion);
+    this.player.draw(this.ctx, this.cameraX, reducedMotion, covered);
 
     // 10. Draw Particles
     for (const p of this.particles) p.draw(this.ctx, this.cameraX);
