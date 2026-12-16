@@ -1,0 +1,88 @@
+<!doctype html><meta charset="utf-8"><title>800 × 480 renderer benchmark</title>
+<button>Canvas</button> Three.js r170 (local three.module.min.js) <input type="file">
+<pre></pre>
+<script type="module">
+import { sample, triangles } from './renderSample.mjs';
+import { paint } from '../js/mesh.js';
+const report = document.querySelector('pre');
+async function run(file) {
+  const start = performance.now();
+  const canvas = document.createElement('canvas');
+  canvas.width = 800;
+  canvas.height = 480;
+  document.querySelector('canvas')?.remove();
+  document.body.append(canvas);
+  let render, dispose, device = 'Canvas';
+  if (!file) {
+    const ctx = canvas.getContext('2d');
+    render = items => {
+      ctx.clearRect(0, 0, 800, 480);
+      for (const { model, x, y, z, w, h, d } of items) {
+        const k = 800 / (800 - z);
+        paint(ctx, model, 400 + (x - 400) * k, 240 + (y - 240) * k, w * k, h * k,
+          { yaw: 0, pitch: 0, depthScale: d * k });
+      }
+      ctx.getImageData(0, 0, 1, 1);
+    };
+  } else {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    const hash = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2,'0')).join('');
+    if (hash !== '08fd7545d13d2c7fb65ab691530a802dafefd638596501854f267d0fb13c39e7') {
+      report.textContent = 'Use three@0.170.0 build/three.module.min.js';
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([file], {type:'text/javascript'}));
+    const T = await import(url);
+    URL.revokeObjectURL(url);
+    const gl = canvas.getContext('webgl2');
+    if (!gl) { report.textContent = 'WebGL2 unavailable'; return; }
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    device = gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+    const renderer = new T.WebGLRenderer({canvas, context: gl});
+    const camera = new T.PerspectiveCamera(360 * Math.atan(.3) / Math.PI, 5/3, 1, 2000);
+    camera.position.z = 800;
+    const scene = new T.Scene(), batches = new Map();
+    const material = new T.MeshBasicMaterial({ vertexColors:true, side:T.DoubleSide });
+    for (const {model} of sample(0)) {
+      if (batches.has(model)) continue;
+      const {positions, colors} = triangles(model);
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      const group = new T.InstancedMesh(geometry, material, 85);
+      group.frustumCulled = false;
+      batches.set(model, group);
+      scene.add(group);
+    }
+    const matrix = new T.Matrix4(), pixel = new Uint8Array(4);
+    render = items => {
+      for (const group of batches.values()) group.count = 0;
+      for (const {model,x,y,z,w,h,d} of items) {
+        const group = batches.get(model);
+        group.setMatrixAt(group.count++, matrix.makeScale(w,-h,d).setPosition(x-400,240-y,z));
+      }
+      for (const group of batches.values()) group.instanceMatrix.needsUpdate = true;
+      renderer.render(scene,camera);
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+    };
+    dispose = () => {
+      for (const group of batches.values()) { group.geometry.dispose(); group.dispose(); }
+      material.dispose();
+      renderer.dispose();
+    };
+  }
+  render(sample(0));
+  const first = performance.now() - start, times = [];
+  for (let i = 0; i < 150; i++) {
+    if (i % 10 === 0) await new Promise(requestAnimationFrame);
+    const t = performance.now();
+    render(sample(i));
+    if (i >= 30) times.push(performance.now() - t);
+  }
+  times.sort((a,b) => a-b);
+  report.textContent = JSON.stringify({device, first, median:times[60], p95:times[113]});
+  dispose?.();
+}
+document.querySelector('button').onclick = () => run();
+document.querySelector('input').onchange = event => run(event.target.files[0]);
+</script>
