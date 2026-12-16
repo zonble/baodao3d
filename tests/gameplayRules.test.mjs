@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findRespawnY, isEntityVisible, playerViewportBounds } from '../js/gameplayRules.js';
+import { findRespawnY, isEntityVisible, playerViewportBounds, steerEnemyLeft } from '../js/gameplayRules.js';
 
 test('respawn clears every column along the entry path and fits the whole ship', () => {
   const terrain = [
@@ -36,4 +36,24 @@ test('mobile players can reach the same bottom edge as desktop players', () => {
     minY: 18,
     maxY: 470
   });
+});
+
+test('front enemies steer through openings above and below a wall', () => {
+  for (const opening of [0, 2]) {
+    const terrain = [0, 1, 2].map(row => [false, row !== opening, false, false]);
+    const enemy = { x: 180, y: 75, w: 34, h: 30 };
+    for (let frame = 0; frame < 60; frame++) {
+      steerEnemyLeft(enemy, terrain, 60, 185 / 60, 75, 1 / 60);
+      if (enemy.x < 120 && enemy.x + enemy.w > 60) {
+        assert.ok(enemy.y >= opening * 60 && enemy.y + enemy.h <= (opening + 1) * 60);
+      }
+    }
+    assert.ok(enemy.x + enemy.w <= 60);
+  }
+});
+
+test('a sealed wall stops forward motion even on a long frame', () => {
+  const enemy = { x: 130, y: 15, w: 34, h: 30 };
+  steerEnemyLeft(enemy, [[false, true, false]], 60, 120, 15, 1);
+  assert.equal(enemy.x, 120);
 });

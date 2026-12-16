@@ -1,5 +1,5 @@
 import { paint } from "./mesh.js?v=3";
-import { isEntityVisible } from "./gameplayRules.js";
+import { isEntityVisible, steerEnemyLeft } from "./gameplayRules.js?v=9";
 import * as models from "./models.js";
 // Game Entities for 寶島風情畫
 import { sounds } from './audio.js?v=5';
@@ -808,7 +808,7 @@ export class EnemyX {
     this.scoreValue = 100;
   }
 
-  update(dt, camX, player, bullets, particles) {
+  update(dt, camX, player, bullets, particles, terrain) {
     if (!this.alive) return;
 
     // Activate when approaching viewport
@@ -824,8 +824,8 @@ export class EnemyX {
 
     if (this.state === 'BOBBING') {
       // Bob up and down along a sine wave while drifting slightly left
-      this.y = this.baseY + Math.sin(this.timer * 5) * 36;
-      this.x -= 30 * dt;
+      const desiredY = this.baseY + Math.sin(this.timer * 5) * 36;
+      steerEnemyLeft(this, terrain, TILE_SIZE, 30 * dt, desiredY, dt);
 
       // Shoot slow bullet towards player near end of bobbing phase
       if (!this.shotFired && this.timer >= 1.0) {
@@ -842,11 +842,8 @@ export class EnemyX {
       }
     } else if (this.state === 'ADVANCING') {
       // Moves forward (leftward) rapidly towards the player
-      this.x -= 185 * dt;
-
-      // Gentle homing drift vertically
-      const dy = player.y - this.y;
-      this.y += Math.sign(dy) * 45 * dt;
+      const drift = Math.max(-45 * dt, Math.min(45 * dt, player.y - this.y));
+      steerEnemyLeft(this, terrain, TILE_SIZE, 185 * dt, this.y + drift, dt);
 
       // Thruster particle
       if (Math.random() < 0.3) {
