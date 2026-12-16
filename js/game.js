@@ -1268,7 +1268,7 @@ class Game {
 
     for (const blast of this.combat.blasts) blast.draw(this.ctx, this.cameraX, reducedMotion);
     // 8. Draw Bullets
-    for (const b of this.bullets) b.draw(this.ctx, this.cameraX);
+    for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 
     // 9. Draw Player
     this.player.draw(this.ctx, this.cameraX);

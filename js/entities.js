@@ -84,6 +84,10 @@ export class Shockwave extends Particle {
 }
 
 // Bullets
+const trailColors = {
+  normal: '#00f2fe', spread: '#6effb3', barrage: '#ed91ff', missile: '#ffac45',
+};
+
 export class Bullet {
   constructor(x, y, vx, vy, isEnemy = false, damage = 1, type = 'normal') {
     this.x = x;
@@ -97,6 +101,7 @@ export class Bullet {
     this.type = type; // 'normal', 'missile', 'boss_laser', 'spread'
     this.alive = true;
     this.life = 6.0;
+    this.muzzle = isEnemy ? null : { x, y };
     this.trailTimer = 0;
   }
 
@@ -119,19 +124,21 @@ export class Bullet {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    // Trail particle
     this.trailTimer += dt;
-    if (this.trailTimer > 0.04) {
+    if (this.isEnemy && this.trailTimer > .04) {
       this.trailTimer = 0;
-      if (this.isEnemy) {
-        particles.push(new Particle(this.x, this.y, (Math.random() - 0.5) * 20, (Math.random() - 0.5) * 20, '#ff4757', 3, 0.25));
-      } else {
-        particles.push(new Particle(this.x, this.y, -this.vx * 0.1, (Math.random() - 0.5) * 20, '#00d2d3', 2.5, 0.2));
-      }
+      particles.push(new Particle(this.x, this.y, (Math.random() - .5) * 20,
+        (Math.random() - .5) * 20, '#ff4757', 3, .25));
     }
+    if (this.muzzle && this.trailTimer >= .055) this.muzzle = null;
   }
 
-  draw(ctx, camX) {
+  trail() {
+    const duration = Math.min(this.trailTimer, .065);
+    return { x: this.x - this.vx * duration, y: this.y - this.vy * duration };
+  }
+
+  draw(ctx, camX, reduced = false) {
     const screenX = this.x - camX;
     ctx.save();
     if (this.isEnemy) {
@@ -433,22 +440,42 @@ export class Bullet {
         ctx.fill();
       }
     } else {
-      ctx.shadowColor = '#00f2fe';
-      ctx.shadowBlur = 10;
-      if (this.type === 'missile') {
-        ctx.fillStyle = '#ff9f43';
-        ctx.fillRect(screenX - 8, this.y - 3, 16, 6);
-      } else {
-        // Laser bolt
-        const grad = ctx.createLinearGradient(screenX - 10, this.y, screenX + 10, this.y);
-        grad.addColorStop(0, this.type === 'barrage' ? '#985bfa' : '#4facfe');
-        grad.addColorStop(1, this.type === 'barrage' ? '#ffa4ed' : '#00f2fe');
-        ctx.fillStyle = grad;
-        ctx.fillRect(screenX - 10, this.y - 3, 20, 6);
-
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(screenX - 6, this.y - 1.5, 12, 3);
+      const color = trailColors[this.type] ?? trailColors.normal;
+      const angle = Math.atan2(this.vy, this.vx);
+      if (!reduced && this.muzzle) {
+        ctx.save();
+        ctx.translate(this.muzzle.x - camX, this.muzzle.y);
+        ctx.rotate(angle);
+        ctx.globalAlpha = 1 - this.trailTimer / .055;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(-4, 0);
+        for (const side of [-1, 1]) {
+          ctx.lineTo(6, side * 9);
+          ctx.lineTo(5, side * 3);
+          ctx.lineTo(22, 0);
+        }
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(-2, -2, 13, 4);
+        ctx.restore();
       }
+      const tail = this.trail();
+      const gradient = ctx.createLinearGradient(tail.x - camX, tail.y, screenX, this.y);
+      gradient.addColorStop(0, color + '00');
+      gradient.addColorStop(1, color);
+      ctx.strokeStyle = gradient;
+      ctx.lineWidth = reduced ? 2 : 5;
+      ctx.beginPath();
+      ctx.moveTo(tail.x - camX, tail.y);
+      ctx.lineTo(screenX, this.y);
+      ctx.stroke();
+      ctx.translate(screenX, this.y);
+      ctx.rotate(angle);
+      ctx.fillStyle = color;
+      ctx.fillRect(-9, -3, 18, 6);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(-6, -1.5, 12, 3);
     }
     ctx.restore();
   }
