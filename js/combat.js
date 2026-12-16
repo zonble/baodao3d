@@ -23,7 +23,7 @@ export class Combat {
   }
 
   hit(enemy, damage, particles, large, shot) {
-    if (!enemy.alive || enemy.dying || enemy.entering) return false;
+    if (!enemy.alive || enemy.engaged === false || enemy.dying || enemy.entering) return false;
     const killed = enemy.takeDamage(damage, particles);
     this.flashes.set(enemy, this.time + .05);
     if (shot) {

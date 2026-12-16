@@ -113,7 +113,7 @@ export class Bullet {
       return;
     }
 
-    if (this.type === 'missile' && target && target.alive) {
+    if (this.type === 'missile' && target && target.alive && target.engaged !== false) {
       const targetCenterY = target.y + target.h / 2;
       const targetCenterX = target.x + target.w / 2;
       const angle = Math.atan2(targetCenterY - this.y, targetCenterX - this.x);
@@ -837,7 +837,12 @@ export class Player {
 
 // Enemy X: "會上下短暫移動然後往前移動的敵人，發射慢速子彈"
 export class EnemyX {
-  constructor(r, c) {
+  get engaged() {
+    return this.alive && (this.state === 'BOBBING' || this.state === 'ADVANCING');
+  }
+
+  constructor(r, c, wing = null) {
+    this.wing = wing;
     this.r = r;
     this.c = c;
     this.x = c * TILE_SIZE + 15;
@@ -845,7 +850,7 @@ export class EnemyX {
     this.w = 34;
     this.h = 30;
     this.baseY = this.y;
-    this.state = 'WAITING'; // WAITING, BOBBING, ADVANCING, DEAD
+    this.state = 'WAITING';
     this.hp = 2;
     this.alive = true;
     this.timer = 0;
@@ -860,13 +865,24 @@ export class EnemyX {
     // Activate when approaching viewport
     if (this.state === 'WAITING') {
       if (this.x <= camX + 850) {
-        this.state = 'BOBBING';
+        this.state = 'APPROACH';
         this.timer = 0;
       }
       return;
     }
 
     this.timer += dt;
+
+    if (!this.engaged) {
+      if (this.timer < .85) return;
+      if (checkAABB(this, player)) {
+        if (this.timer > 1.5) this.alive = false;
+        return;
+      }
+      this.state = this.state === 'APPROACH' ? 'BOBBING' : 'ADVANCING';
+      this.timer = 0;
+      return;
+    }
 
     if (this.state === 'BOBBING') {
       // Bob up and down along a sine wave while drifting slightly left
@@ -904,7 +920,12 @@ export class EnemyX {
   }
 
   takeDamage(amount, particles) {
+    if (!this.engaged) return false;
     this.hp -= amount;
+    if (this.hp > 0) {
+      this.state = 'EVADE';
+      this.timer = 0;
+    }
     if (this.hp > 0) sounds.playHit(this);
     for (let i = 0; i < 4; i++) {
       particles.push(new Shard(this.x + 15, this.y + 15, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80, '#fbc531', 2.5, 0.2));
@@ -917,10 +938,35 @@ export class EnemyX {
     return false;
   }
 
-  draw(ctx, camX) {
-    if (!this.alive || this.state === 'WAITING' || this.x < camX - this.w || this.x > camX + 820) return;
-    paint(ctx, models.ships[1], this.x - camX + this.w / 2, this.y + this.h / 2,
-      this.w, this.h, { yaw: Math.PI + .23, pitch: .36 });
+  draw(ctx, camX, reduced = false) {
+    if (!this.alive || this.state === 'WAITING' || this.x < camX - this.w || this.x > camX + 850) return;
+    const x = this.x - camX + this.w / 2;
+    const y = this.y + this.h / 2;
+    if (this.engaged) {
+      paint(ctx, models.ships[1], x, y, this.w, this.h, { yaw: Math.PI + .23, pitch: .36 });
+      return;
+    }
+    const t = Math.min(1, this.timer / .85);
+    const u = reduced ? 0 : 1 - t * t * (3 - 2 * t);
+    const evade = this.state === 'EVADE';
+    const pass = this.wing === null && this.c % 4 === 1;
+    const wing = this.wing ?? 0;
+    const z = evade ? -570 * Math.sin(Math.PI * u) : pass ? 440 * u : -(650 + Math.abs(wing) * 85) * u;
+    const startX = pass ? 205 : 570 + Math.abs(wing) * 95;
+    const startY = this.wing === null ? 45 : 220 + wing * 90;
+    ctx.save();
+    ctx.globalAlpha = .54;
+    paint(ctx, models.ships[1], evade ? x : x + (startX - x) * u,
+      evade ? y : y + (startY - y) * u, this.w, this.h, {
+        yaw: Math.PI + .23 - (pass ? Math.PI * u : 0),
+        pitch: .36 + (evade ? u * Math.PI * 2 : u), z,
+      });
+    ctx.strokeStyle = '#aeeeff';
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.arc(x, y, 20 + u * 8, 0, 2 * Math.PI);
+    ctx.stroke();
+    ctx.restore();
   }
 }
 

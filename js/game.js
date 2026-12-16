@@ -191,9 +191,16 @@ class Game {
     }
 
     // Spawn entities
-    this.enemiesX = this.currentLevelData.enemiesX.map(
-      (e) => new EnemyX(e.r, e.c),
-    );
+    const columns = new Map();
+    for (const spawn of this.currentLevelData.enemiesX) {
+      if (!columns.has(spawn.c)) columns.set(spawn.c, []);
+      columns.get(spawn.c).push(spawn);
+    }
+    this.enemiesX = this.currentLevelData.enemiesX.map(e => {
+      const group = columns.get(e.c);
+      const slot = group.indexOf(e);
+      return new EnemyX(e.r, e.c, group.length >= 5 && slot < 5 ? slot - 2 : null);
+    });
     this.enemiesS = this.currentLevelData.enemiesS.map(
       (e) => new SneakEnemyS(e.r, e.c),
     );
@@ -605,7 +612,7 @@ class Game {
     const allEnemies = [...this.enemiesX, ...this.enemiesS, ...this.turrets];
     for (const e of allEnemies) {
       if (
-        e.alive &&
+        e.alive && e.engaged !== false &&
         e.x >= this.cameraX - 50 &&
         e.x <= this.cameraX + this.viewW + 50
       ) {
@@ -712,7 +719,7 @@ class Game {
 
     // All active enemies list for collision and targeting
     const activeEnemies = [
-      ...this.enemiesX.filter((e) => e.alive),
+      ...this.enemiesX.filter((e) => e.engaged),
       ...this.enemiesS.filter((e) => e.alive && e.state === "RUSHING"),
       ...this.turrets.filter((e) => e.alive),
     ];
@@ -810,7 +817,7 @@ class Game {
       // Player Bullets hitting enemies
       if (!b.isEnemy && b.alive) {
         for (const e of activeEnemies) {
-          if (!e.alive || e.dying || !isEntityVisible(e, this.cameraX, this.viewW)) continue;
+          if (!e.alive || e.engaged === false || e.dying || !isEntityVisible(e, this.cameraX, this.viewW)) continue;
           const eBox = { x: e.x, y: e.y, w: e.w, h: e.h };
           const bBox = { x: b.x - b.w / 2, y: b.y - b.h / 2, w: b.w, h: b.h };
           if (checkAABB(bBox, eBox)) {
@@ -848,7 +855,7 @@ class Game {
     for (const ex of this.enemiesX) {
       ex.update(dt, this.cameraX, this.player, this.bullets, this.particles, this.terrainGrid);
       if (
-        ex.alive &&
+        ex.engaged &&
         !this.player.respawning &&
         checkAABB(this.player.getHitbox(), {
           x: ex.x,
@@ -1238,7 +1245,7 @@ class Game {
       for (const enemy of group) {
         const flash = !reducedMotion && this.combat.flashing(enemy);
         if (flash) setHitFlash(this.ctx, true);
-        enemy.draw(this.ctx, this.cameraX);
+        enemy.draw(this.ctx, this.cameraX, reducedMotion);
         if (flash) setHitFlash(this.ctx, false);
       }
     }

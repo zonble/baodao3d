@@ -36,3 +36,22 @@ test('a barrage rolls once without affecting the hitbox; damage and wreck reset'
   assert.equal(p.pose.kick, 0);
   assert.ok(debris.every(item => !item.update(1)));
 });
+
+test('approach and evasive rolls are harmless and only one kill is possible', () => {
+  const e = new EnemyX(1, 4);
+  const grid = Array.from({length:4}, () => Array(8).fill(false));
+  const player = {x:20,y:10,w:46,h:24};
+  const tick = () => e.update(1/60, 0, player, [], [], grid);
+  tick();
+  assert.equal(e.engaged, false);
+  e.takeDamage(2, []);
+  assert.equal(e.hp, 2);
+  for (let i=0; i<65; i++) tick();
+  assert.equal(e.engaged, true);
+  e.takeDamage(1, []);
+  assert.equal(e.engaged, false);
+  for (let i=0; i<55; i++) tick();
+  assert.equal(e.engaged, true);
+  assert.ok(e.takeDamage(1, []));
+  assert.equal(e.takeDamage(1, []), false);
+});
