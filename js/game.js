@@ -1351,7 +1351,7 @@ class Game {
   backgroundTravel() {
     const background = this.stageBackgroundCache.get(this.currentLevelIndex);
     if (!background) return this.viewH + 180;
-    const scale = Math.max(this.viewW / background.width, this.viewH / background.height * 1.38);
+    const scale = Math.max(this.viewW / background.width, this.viewH / background.height * 1.65);
     return background.height * scale;
   }
 
@@ -1360,7 +1360,7 @@ class Game {
     if (background) {
       const travel = Math.min(1, this.cameraX / this.worldWidth);
       const offset = (background.width - this.viewW) * travel;
-      const scale = Math.max(this.viewW / background.width, this.viewH / background.height * 1.38);
+      const scale = Math.max(this.viewW / background.width, this.viewH / background.height * 1.65);
       const width = background.width * scale, height = background.height * scale;
       this.ctx.drawImage(background, (this.viewW - width) / 2 - offset,
         (this.viewH - height) / 2 + verticalOffset, width, height);
