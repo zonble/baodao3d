@@ -75,9 +75,5 @@ export function drawForeground(ctx, camera, travel, playerX) {
   ctx.save();
   ctx.globalAlpha = occlusion(x, playerX);
   ctx.fillStyle = '#0a1421';
-  ctx.fillRect(x - 34, 70, 32, 94);
-  ctx.font = 'bold 19px sans-serif';
-  ctx.fillStyle = '#ffcc8c';
-  [...'寶島茶'].forEach((c, i) => ctx.fillText(c, x - 28, 94 + 26 * i));
   ctx.restore();
 }
