@@ -1,4 +1,4 @@
-import { wrap, occlusion, project } from './world.js';
+import { wrap, occlusion, project, fog } from './world.js';
 import { box, mesh, paint } from "./mesh.js";
 
 const materials = [0x839696, 0xa07a71, 0x748aa0, 0x859176, 0x929aa3, 0x827395, 0xa28a77];
@@ -67,14 +67,16 @@ const deck = block(140, 10, 42, 0x55667f);
 export function drawStructures(ctx, cameraX, stage, camera, time) {
   ctx.save();
   ctx.globalAlpha = .72;
-  ctx.fillStyle = '#273448';
-  ctx.fillRect(0, 383, 800, 97);
-  const travel = cameraX * .78;
-  for (let i = Math.floor(travel / 145) - 4; i * 145 < travel + 1430; i++) {
+
+  const travel = cameraX * .22;
+  for (let i = Math.floor(travel / 170) - 5; i * 170 < travel + 1650; i++) {
     const index = wrap(i * 7 + stage, 4);
-    paint(ctx, skyline[index], i * 145 - travel, 498 + index * 6, 1, 1.4, { z: -485, pitch: .12, yaw: -.32 });
+    const x = i * 170 - travel;
+    paint(ctx, skyline[index], x, 365, 1, 1.4, { z: -1110, pitch: .12, yaw: -.32 });
   }
   ctx.globalAlpha = .9;
+  ctx.fillStyle = '#273448';
+  ctx.fillRect(0, 383, 800, 97);
   for (let i = -1; i < 9; i++) {
     const x = i * 140 - wrap(cameraX, 140);
     const opts = { z: -180, yaw: 0, pitch: .15 };
