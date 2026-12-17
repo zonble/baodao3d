@@ -103,3 +103,12 @@ test('distant photo remains unobstructed by synthetic skyline buildings', () => 
   drawStructures(ctx, 1200, 0, world.view(0,0,false), 0);
   assert.ok(!fills.some(([,y]) => y < 383));
 });
+
+test('background follows the aircraft in the opposite vertical direction', () => {
+  const center = world.backgroundOffset(240, 24, 480, false);
+  const high = world.backgroundOffset(40, 24, 480, false);
+  const low = world.backgroundOffset(440, 24, 480, false);
+  assert.ok(high > center);
+  assert.ok(low < center);
+  assert.equal(world.backgroundOffset(40, 24, 480, true), 0);
+});

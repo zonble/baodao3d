@@ -3,7 +3,7 @@ import { Corridor, shouldEnter, drawCorridor } from './corridor.js';
 import { drawForeground, drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
 import { flyThrough } from "./bossScene.js";
-import { view, lighting, cinematic } from "./world.js";
+import { view, lighting, cinematic, backgroundOffset } from "./world.js";
 import { setView, setHitFlash } from "./mesh.js";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=5";
@@ -1257,7 +1257,8 @@ class Game {
 
     this.ctx.save();
     this.ctx.translate(sx * .2, sy * .2);
-    this.drawBackground();
+    const bgOffset = backgroundOffset(this.player.y, this.player.h, this.viewH, reducedMotion);
+    this.drawBackground(bgOffset);
     drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, camera, this.weatherTime);
     if (this.state !== "TITLE") {
       drawWeather(this.ctx, this.weather, this.viewW, this.viewH, this.weatherTime, reducedMotion);
@@ -1347,12 +1348,15 @@ class Game {
     this.drawOverlays();
   }
 
-  drawBackground() {
+  drawBackground(verticalOffset = 0) {
     const background = this.stageBackgroundCache.get(this.currentLevelIndex);
     if (background) {
       const travel = Math.min(1, this.cameraX / this.worldWidth);
       const offset = (background.width - this.viewW) * travel;
-      this.ctx.drawImage(background, -offset, (this.viewH - background.height) / 2);
+      const scale = Math.max(this.viewW / background.width, this.viewH / background.height);
+      const width = background.width * scale, height = background.height * scale;
+      this.ctx.drawImage(background, (this.viewW - width) / 2 - offset,
+        (this.viewH - height) / 2 + verticalOffset, width, height);
 
       const theme =
         this.stageThemes[this.currentLevelIndex] || this.stageThemes[0];
@@ -1373,9 +1377,6 @@ class Game {
       this.ctx.fillStyle = skyGrad;
       this.ctx.fillRect(0, 0, this.viewW, this.viewH);
 
-      this.drawMountainLayer(0.12, "#120f38", 210, 80);
-      this.drawMountainLayer(0.24, "#1e144a", 260, 60);
-      this.drawMountainLayer(0.4, "#2d1854", 320, 45);
     }
   }
 

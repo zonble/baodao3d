@@ -97,3 +97,9 @@ export function movement(input) {
   const length = Math.max(1, Math.hypot(dx, dy));
   return { dx: dx / length, dy: dy / length };
 }
+
+export function backgroundOffset(playerY, playerHeight, viewHeight, reduced) {
+  if (reduced) return 0;
+  const center = (viewHeight - playerHeight) / 2;
+  return Math.max(-88, Math.min(88, (center - playerY) * .42));
+}
