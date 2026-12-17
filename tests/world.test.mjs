@@ -105,10 +105,16 @@ test('distant photo remains unobstructed by synthetic skyline buildings', () => 
 });
 
 test('background follows the aircraft in the opposite vertical direction', () => {
-  const center = world.backgroundOffset(240, 24, 480, false);
-  const high = world.backgroundOffset(40, 24, 480, false);
-  const low = world.backgroundOffset(440, 24, 480, false);
+  const center = world.backgroundOffset(240, 24, 480, 640, false);
+  const high = world.backgroundOffset(40, 24, 480, 640, false);
+  const low = world.backgroundOffset(440, 24, 480, 640, false);
   assert.ok(high > center);
   assert.ok(low < center);
-  assert.equal(world.backgroundOffset(40, 24, 480, true), 0);
+  assert.equal(world.backgroundOffset(40, 24, 480, 640, true), 0);
+});
+
+test('background offset never exceeds the cropped image edges', () => {
+  const travel = world.backgroundOffset(0, 24, 480, 500, false);
+  assert.ok(Math.abs(travel) <= 8);
+  assert.equal(world.backgroundOffset(0, 24, 480, 480, false), 0);
 });

@@ -98,10 +98,10 @@ export function movement(input) {
   return { dx: dx / length, dy: dy / length };
 }
 
-export function backgroundOffset(playerY, playerHeight, viewHeight, reduced) {
+export function backgroundOffset(playerY, playerHeight, viewHeight, imageHeight, reduced) {
   if (reduced) return 0;
   const center = (viewHeight - playerHeight) / 2;
-  const amount = Math.max(-88, Math.min(88, (center - playerY) * .42));
-  const safeTravel = Math.max(0, (viewHeight - playerHeight) / 2 - 2);
-  return Math.max(-safeTravel, Math.min(safeTravel, amount));
+  const requested = Math.max(-88, Math.min(88, (center - playerY) * .42));
+  const available = Math.max(0, (imageHeight - viewHeight) / 2 - 2);
+  return Math.max(-available, Math.min(available, requested));
 }

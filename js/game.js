@@ -1257,7 +1257,7 @@ class Game {
 
     this.ctx.save();
     this.ctx.translate(sx * .2, sy * .2);
-    const bgOffset = backgroundOffset(this.player.y, this.player.h, this.viewH, reducedMotion);
+    const bgOffset = backgroundOffset(this.player.y, this.player.h, this.viewH, this.backgroundTravel(), reducedMotion);
     this.drawBackground(bgOffset);
     drawStructures(this.ctx, this.cameraX, this.currentLevelIndex, camera, this.weatherTime);
     if (this.state !== "TITLE") {
@@ -1348,12 +1348,19 @@ class Game {
     this.drawOverlays();
   }
 
+  backgroundTravel() {
+    const background = this.stageBackgroundCache.get(this.currentLevelIndex);
+    if (!background) return this.viewH + 180;
+    const scale = Math.max(this.viewW / background.width, this.viewH / background.height * 1.38);
+    return background.height * scale;
+  }
+
   drawBackground(verticalOffset = 0) {
     const background = this.stageBackgroundCache.get(this.currentLevelIndex);
     if (background) {
       const travel = Math.min(1, this.cameraX / this.worldWidth);
       const offset = (background.width - this.viewW) * travel;
-      const scale = Math.max(this.viewW / background.width, this.viewH / background.height);
+      const scale = Math.max(this.viewW / background.width, this.viewH / background.height * 1.38);
       const width = background.width * scale, height = background.height * scale;
       this.ctx.drawImage(background, (this.viewW - width) / 2 - offset,
         (this.viewH - height) / 2 + verticalOffset, width, height);
