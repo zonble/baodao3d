@@ -74,15 +74,6 @@ export function drawForeground(ctx, camera, travel, playerX) {
   ctx.save();
   ctx.globalAlpha = occlusion(x, playerX);
   ctx.fillStyle = '#0a1421';
-  ctx.fillRect(x, 0, 18, 480);
-  ctx.fillRect(x - 42, 44, 100, 9);
-  ctx.strokeStyle = '#0a1421';
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(x - 1100, -60);
-  ctx.quadraticCurveTo(x - 400, 150, x, 48);
-  ctx.quadraticCurveTo(x + 470, 174, x + 1200, -60);
-  ctx.stroke();
   ctx.fillRect(x - 34, 70, 32, 94);
   ctx.font = 'bold 19px sans-serif';
   ctx.fillStyle = '#ffcc8c';
