@@ -44,6 +44,7 @@ const pier = block(16, 114, 22, 0x354155);
 const deck = block(140, 10, 42, 0x55667f);
 
 export function drawStructures(ctx, cameraX, stage, camera, time) {
+  if (stage > 0) return;
   ctx.save();
   ctx.globalAlpha = .9;
   ctx.fillStyle = '#273448';
