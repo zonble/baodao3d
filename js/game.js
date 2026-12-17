@@ -1,6 +1,6 @@
 import { Corridor, shouldEnter, drawCorridor } from './corridor.js';
 // Simulation, input and presentation for 寶島風情畫 3D
-import { drawForeground, drawStructures, terrainTile } from "./scene.js";
+import { drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
 import { flyThrough } from "./bossScene.js";
 import { view, lighting, cinematic, backgroundOffset, flightSceneRoll } from "./world.js";
@@ -1327,7 +1327,6 @@ class Game {
     for (const item of this.items) item.draw(this.ctx, this.cameraX);
 
     for (const blast of this.combat.blasts) blast.draw(this.ctx, this.cameraX, reducedMotion);
-    if (!reducedMotion) drawForeground(this.ctx, camera, this.cameraX, this.player.x - this.cameraX);
     // 8. Draw Bullets
     for (const b of this.bullets) b.draw(this.ctx, this.cameraX, reducedMotion);
 

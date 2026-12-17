@@ -70,10 +70,3 @@ export function drawStructures(ctx, cameraX, stage, camera, time) {
   ctx.restore();
 }
 
-export function drawForeground(ctx, camera, travel, playerX) {
-  const x = project(camera, wrap(920 - travel, 1280) - 240, 0, 156).x;
-  ctx.save();
-  ctx.globalAlpha = occlusion(x, playerX);
-  ctx.fillStyle = '#0a1421';
-  ctx.restore();
-}
