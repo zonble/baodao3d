@@ -1,11 +1,20 @@
 import { wrap, occlusion, project } from './world.js';
 import { box, mesh, paint } from "./mesh.js";
 
+const materials = [0x839696, 0xa07a71, 0x748aa0, 0x859176, 0x929aa3, 0x827395, 0xa28a77];
+const panels = materials.map(color => {
+  const model = mesh();
+  box(model, 0, 0, -.23, .99, .99, .46, color);
+  box(model, 0, 0, .025, .79, .71, .055, color);
+  return model;
+});
+
 export function terrainTile(ctx, x, y, size, stage, column, row, openAbove, openBelow) {
   const accent = ["#ffa17b", "#ffc174", "#92f4ff", "#c8e286", "#f6cb72", "#ec99ed", "#ffaf83"][stage];
+  paint(ctx, panels[stage], x + size / 2, y + size / 2, size, size, { yaw: 0, pitch: 0, depthScale: 1 });
   ctx.fillStyle = "#1b252d";
   ctx.fillRect(x + 8, y + 25, 43, 10);
-  ctx.fillStyle = "#8f9fa5";
+  ctx.fillStyle = materials[stage] === materials[5] ? "#c4a8d1" : "#8f9fa5";
   for (let i = 0; i < 5; i++) ctx.fillRect(x + 11 + i * 8, y + 27, 4, 6);
   if (openAbove || openBelow) {
     ctx.fillStyle = "#273238";
