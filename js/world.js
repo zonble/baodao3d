@@ -101,5 +101,7 @@ export function movement(input) {
 export function backgroundOffset(playerY, playerHeight, viewHeight, reduced) {
   if (reduced) return 0;
   const center = (viewHeight - playerHeight) / 2;
-  return Math.max(-88, Math.min(88, (center - playerY) * .42));
+  const amount = Math.max(-88, Math.min(88, (center - playerY) * .42));
+  const safeTravel = Math.max(0, (viewHeight - playerHeight) / 2 - 2);
+  return Math.max(-safeTravel, Math.min(safeTravel, amount));
 }
