@@ -72,7 +72,7 @@ export function drawStructures(ctx, cameraX, stage, camera, time) {
   for (let i = Math.floor(travel / 170) - 5; i * 170 < travel + 1650; i++) {
     const index = wrap(i * 7 + stage, 4);
     const x = i * 170 - travel;
-    paint(ctx, skyline[index], x, 432, 1, 1.4, { z: -1110, pitch: .12, yaw: -.32 });
+    paint(ctx, skyline[index], x, 520, 1, 1.4, { z: -1110, pitch: .12, yaw: -.32 });
   }
   ctx.globalAlpha = .9;
   ctx.fillStyle = '#273448';
