@@ -3,7 +3,7 @@ import { Corridor, shouldEnter, drawCorridor } from './corridor.js';
 import { drawForeground, drawStructures, terrainTile } from "./scene.js";
 import { Combat } from "./combat.js";
 import { flyThrough } from "./bossScene.js";
-import { view, lighting, cinematic, backgroundOffset } from "./world.js";
+import { view, lighting, cinematic, backgroundOffset, flightSceneRoll } from "./world.js";
 import { setView, setHitFlash } from "./mesh.js";
 import { LEVEL_DATA, LEVELS, LEVEL_1_DATA, LEVEL_2_DATA } from "./levelData.js";
 import { sounds } from "./audio.js?v=5";
@@ -1250,6 +1250,10 @@ class Game {
       this.drawOverlays();
       return;
     }
+    const roll = flightSceneRoll(this.climb, reducedMotion);
+    this.ctx.translate(this.viewW / 2, this.viewH / 2);
+    this.ctx.rotate(roll);
+    this.ctx.translate(-this.viewW / 2, -this.viewH / 2);
     setView(this.ctx, camera);
     const shake = reducedMotion ? 0 : this.screenShake;
     const sx = (Math.random() - .5) * shake;

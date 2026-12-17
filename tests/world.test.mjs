@@ -118,3 +118,10 @@ test('background offset never exceeds the cropped image edges', () => {
   assert.ok(Math.abs(travel) <= 8);
   assert.equal(world.backgroundOffset(0, 24, 480, 480, false), 0);
 });
+
+test('scene roll follows vertical flight and respects reduced motion', () => {
+  assert.ok(world.flightSceneRoll(.8, false) > 0);
+  assert.ok(world.flightSceneRoll(-.8, false) < 0);
+  assert.equal(world.flightSceneRoll(1, true), 0);
+  assert.ok(Math.abs(world.flightSceneRoll(4, false)) <= 2.2 * Math.PI / 180);
+});

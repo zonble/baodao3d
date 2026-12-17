@@ -105,3 +105,8 @@ export function backgroundOffset(playerY, playerHeight, viewHeight, imageHeight,
   const available = Math.max(0, (imageHeight - viewHeight) / 2 - 2);
   return Math.max(-available, Math.min(available, requested));
 }
+
+export function flightSceneRoll(climb, reduced) {
+  if (reduced) return 0;
+  return Math.max(-1, Math.min(1, climb)) * 2.2 * Math.PI / 180;
+}
