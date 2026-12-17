@@ -93,21 +93,13 @@ test('all bosses transition once through entrance, battle, breakup and settlemen
   }
 });
 
-import { skyline } from '../js/scene.js';
-import { paint, setView } from '../js/mesh.js';
+import { drawStructures } from '../js/scene.js';
 
-test('distant building anchors move smoothly across fractional camera scroll', () => {
-  const points = [];
+test('distant photo remains unobstructed by synthetic skyline buildings', () => {
+  const fills = [];
   const ctx = {
-    beginPath(){}, moveTo(x,y){points.push([x,y]);}, lineTo(){}, closePath(){}, fill(){},
+    save(){}, restore(){}, beginPath(){}, moveTo(){}, lineTo(){}, closePath(){}, fill(){}, fillRect(x,y,w,h){fills.push([x,y,w,h]);},
   };
-  const camera = world.view(0,0,false), anchors = [];
-  for (const scroll of [100,100.25,100.5,100.75,101]) {
-    points.length = 0;
-    setView(ctx,camera);
-    paint(ctx,skyline[0],-scroll*.78,500,1,1.4,{z:-485,pitch:.12,yaw:-.32});
-    anchors.push(points[0][0]);
-  }
-  assert.ok(anchors.every(Number.isFinite));
-  for (let i=1;i<anchors.length;i++) assert.ok(Math.abs(anchors[i]-anchors[i-1]) < 1);
+  drawStructures(ctx, 1200, 0, world.view(0,0,false), 0);
+  assert.ok(!fills.some(([,y]) => y < 383));
 });
