@@ -957,7 +957,7 @@ class Game {
 
     // Update Drop Items
     for (const item of this.items) {
-      item.update(dt);
+      item.update(dt, this.terrainGrid, TILE_SIZE);
       if (
         this.player.alive &&
         !this.player.respawning &&
@@ -1340,6 +1340,7 @@ class Game {
     // 10. Draw Particles
     for (const p of this.particles) p.draw(this.ctx, this.cameraX);
 
+    if (this.state !== "TITLE") drawWeather(this.ctx, this.weather, this.viewW, this.viewH, this.weatherTime, reducedMotion, "foreground");
     // 11. Draw Floating Texts
     for (const ft of this.floatingTexts) ft.draw(this.ctx, this.cameraX);
 

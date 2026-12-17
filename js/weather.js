@@ -17,7 +17,7 @@ export function chooseWeather(previousName) {
   return { ...condition, drops };
 }
 
-export function drawWeather(ctx, weather, width, height, elapsed, reducedMotion) {
+export function drawWeather(ctx, weather, width, height, elapsed, reducedMotion, layer = "background") {
   if (!weather) return;
 
   ctx.save();
@@ -30,15 +30,16 @@ export function drawWeather(ctx, weather, width, height, elapsed, reducedMotion)
 
   if (!reducedMotion && weather.drops.length) {
     const wrap = (value, span) => ((value % span) + span) % span;
-    ctx.strokeStyle = "#c2def354";
-    ctx.lineWidth = 1;
+    const foreground = layer === "foreground";
+    ctx.strokeStyle = foreground ? "#d5edff6b" : "#c2def354";
+    ctx.lineWidth = foreground ? 1.5 : 1;
     ctx.beginPath();
     for (const drop of weather.drops) {
-      const distance = elapsed * drop.speed;
-      const x = wrap(drop.x * (width + 32) - distance * .27, width + 32) - 16;
+      const distance = elapsed * drop.speed * (foreground ? 1.3 : 1);
+      const x = wrap(drop.x * (width + 32) - distance * (foreground ? .34 : .27), width + 32) - 16;
       const y = wrap(drop.y * (height + 40) + distance, height + 40) - 20;
       ctx.moveTo(x, y);
-      ctx.lineTo(x - drop.length * .27, y + drop.length);
+      ctx.lineTo(x - drop.length * (foreground ? .42 : .27), y + drop.length * (foreground ? 1.4 : 1));
     }
     ctx.stroke();
   }

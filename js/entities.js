@@ -1,3 +1,4 @@
+import { advanceDrop } from './gameplayRules.js';
 import { cup, shell } from './bossScene.js';
 import { FlightPose, movement } from './world.js';
 import { paint } from "./mesh.js";
@@ -499,10 +500,13 @@ export class DropItem {
     this.timer = Math.random() * Math.PI * 2;
   }
 
-  update(dt) {
-    this.timer += dt * 3;
-    this.x += this.vx * dt;
-    this.y = this.baseY + Math.sin(this.timer) * 12;
+  update(dt, terrain, tileSize) {
+    if (terrain) advanceDrop(this, dt, terrain, tileSize);
+    else {
+      this.timer += dt * 3;
+      this.x += this.vx * dt;
+      this.y = this.baseY + Math.sin(this.timer) * 12;
+    }
   }
 
   draw(ctx, camX) {

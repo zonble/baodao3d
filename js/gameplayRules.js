@@ -74,3 +74,46 @@ export function steerEnemyLeft(enemy, terrain, size, distance, desiredY, dt) {
   }
   enemy.x = nextX;
 }
+
+export function advanceDrop(item, dt, terrain, tileSize) {
+  item.timer += dt * 3;
+  const nextX = item.x + item.vx * dt;
+  const nextY = item.baseY + Math.sin(item.timer) * 12;
+  const clearAt = (x, y) => {
+    const left = Math.floor(x / tileSize);
+    const right = Math.floor((x + item.w - 1) / tileSize);
+    const top = Math.floor(y / tileSize);
+    const bottom = Math.floor((y + item.h - 1) / tileSize);
+    for (let row = top; row <= bottom; row++) {
+      for (let col = left; col <= right; col++) {
+        if (terrain[row]?.[col]) return false;
+      }
+    }
+    return true;
+  };
+  if (clearAt(nextX, nextY)) {
+    item.x = nextX;
+    item.y = nextY;
+    return;
+  }
+  if (clearAt(nextX, item.y)) item.x = nextX;
+  else if (item.vx < 0) item.x = Math.floor(item.x / tileSize) * tileSize;
+  else if (item.vx > 0) item.x = (Math.floor((item.x + item.w) / tileSize)) * tileSize - item.w;
+  let best = null;
+  for (let offset = tileSize; offset < terrain.length * tileSize; offset += tileSize / 2) {
+    for (const candidate of [item.baseY - offset, item.baseY + offset]) {
+      if (candidate >= 0 && candidate + item.h <= terrain.length * tileSize && clearAt(item.x, candidate)) {
+        best = candidate;
+        break;
+      }
+    }
+    if (best !== null) break;
+  }
+  if (best !== null) {
+    item.baseY += (best - item.baseY) * Math.min(1, dt * 5);
+    item.y = item.baseY + Math.sin(item.timer) * 12;
+  } else {
+    item.vx = 0;
+    item.y = item.baseY;
+  }
+}

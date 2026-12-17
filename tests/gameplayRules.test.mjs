@@ -57,3 +57,13 @@ test('a sealed wall stops forward motion even on a long frame', () => {
   steerEnemyLeft(enemy, [[false, true, false]], 60, 120, 15, 1);
   assert.equal(enemy.x, 120);
 });
+
+test('drop items stop at terrain and relocate to the nearest opening', async () => {
+  const { advanceDrop } = await import('../js/gameplayRules.js');
+  const terrain = [[false, true, false], [false, true, false], [false, false, false]];
+  const item = { x: 130, y: 18, baseY: 18, w: 24, h: 24, vx: -30, timer: 0 };
+  advanceDrop(item, 1, terrain, 60);
+  assert.equal(item.x, 120);
+  assert.ok(item.baseY >= 60);
+  assert.ok(!terrain[Math.floor(item.y / 60)][Math.floor(item.x / 60)]);
+});
