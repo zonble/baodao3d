@@ -68,7 +68,7 @@ export function drawStructures(ctx, cameraX, stage, camera, time) {
   ctx.save();
   ctx.globalAlpha = .72;
 
-  const travel = cameraX * .22;
+  const travel = cameraX * .045;
   for (let i = Math.floor(travel / 170) - 5; i * 170 < travel + 1650; i++) {
     const index = wrap(i * 7 + stage, 4);
     const x = i * 170 - travel;
