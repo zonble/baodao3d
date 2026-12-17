@@ -1,6 +1,5 @@
 import { movement, project, wrap } from './world.js';
 import { setView, paint, mesh, box, hull } from './mesh.js';
-import { taipei, skyline } from './scene.js';
 import { ships } from './models.js';
 
 const interceptor = mesh();
@@ -22,6 +21,16 @@ export const gates = [
   { time: 11.8, x: 465, y: 294 },
 ];
 const halfW = 140, halfH = 99;
+const taipei=mesh();
+box(taipei,0,240,0,106,180,95,0x275b68);
+for(let i=0;i<8;i++){const y=129-i*46;box(taipei,0,y,0,80,44,80,0x33818a);box(taipei,0,y-13,0,90,20,90,0x36717b);}
+const skyline = Array.from({length:4}, (_,index) => {
+  const h=148+index*39, m=mesh();
+  box(m,0,0,0,98,h,82,[0x476576,0x435364,0x586977,0x355560][index]);
+  box(m,-10,-h/2-10,5,48,20,44,0x8299a2);
+  for(let i=0;i<6;i++) box(m,0,-h/2+18+i*(h/7),42,86,5,2,i===index?0xffcd83:0x87b7bb);
+  return m;
+});
 export const gateClear = (gate, x, y) =>
   Math.abs(x - gate.x) + 13 <= halfW && Math.abs(y - gate.y) + 7 <= halfH;
 export const shouldEnter = (stage, distance, visited) =>
