@@ -10,13 +10,26 @@ export function view(climb, speed, reduced, orbit = 0) {
 }
 
 export function project(camera, x, y, z) {
-  const k = camera.focal / Math.max(90, camera.focal - z);
-  return { x: camera.cx + (x - camera.cx) * k, y: camera.cy + (y - camera.cy) * k, k };
+  // Pitch the camera around the screen-horizontal X axis. A positive pitch
+  // couples vertical distance to depth, then perspective projects the result.
+  const pitch = camera.pitch ?? 0;
+  const cos = Math.cos(pitch), sin = Math.sin(pitch);
+  const relativeY = y - camera.cy;
+  const cameraY = relativeY * cos - z * sin;
+  const cameraZ = relativeY * sin + z * cos;
+  const k = camera.focal / Math.max(90, camera.focal - cameraZ);
+  return { x: camera.cx + (x - camera.cx) * k, y: camera.cy + cameraY * k, k };
 }
 
 export function unproject(camera, x, y, z) {
-  const k = (camera.focal - z) / camera.focal;
-  return { x: camera.cx + (x - camera.cx) * k, y: camera.cy + (y - camera.cy) * k };
+  const pitch = camera.pitch ?? 0;
+  const cos = Math.cos(pitch), sin = Math.sin(pitch);
+  const screenY = y - camera.cy;
+  const relativeY = (screenY * (camera.focal - z * cos) + z * sin * camera.focal)
+    / (camera.focal * cos + screenY * sin);
+  const cameraZ = relativeY * sin + z * cos;
+  const k = (camera.focal - cameraZ) / camera.focal;
+  return { x: camera.cx + (x - camera.cx) * k, y: camera.cy + relativeY };
 }
 
 export class FlightPose {
@@ -106,7 +119,7 @@ export function backgroundOffset(playerY, playerHeight, viewHeight, imageHeight,
   return Math.max(-available, Math.min(available, requested));
 }
 
-export function flightSceneRoll(climb, reduced) {
+export function flightScenePitch(climb, reduced) {
   if (reduced) return 0;
   return Math.max(-1, Math.min(1, climb)) * 2.2 * Math.PI / 180;
 }

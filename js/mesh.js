@@ -82,8 +82,6 @@ export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll =
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   const cr = Math.cos(roll), sr = Math.sin(roll);
   const camera = cameras.get(ctx);
-  const cameraPitch = camera?.pitch ?? 0;
-  const cameraCos = Math.cos(cameraPitch), cameraSin = Math.sin(cameraPitch);
   const points = model.vertices.map(([vx, vy, vz]) => {
     const px = vx * cy + vz * sn;
     const pz = vz * cy - vx * sn;
@@ -91,8 +89,8 @@ export function paint(ctx, model, x, y, sx, sy, { yaw = -.22, pitch = .2, roll =
     const rolledY = px * sr + py * cr;
     const depth = vy * sp + pz * cp;
     const worldX = x + sx * (px * cr - py * sr);
-    const worldY = y + sy * (rolledY * cameraCos - depth * cameraSin);
-    const worldZ = z + depthScale * (rolledY * cameraSin + depth * cameraCos);
+    const worldY = y + sy * rolledY;
+    const worldZ = z + depthScale * depth;
     const point = camera && depthScale ? project(camera, worldX, worldY, worldZ) : { x: worldX, y: worldY };
     return [point.x, point.y, worldZ];
   });

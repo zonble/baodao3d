@@ -2,15 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as world from '../js/world.js';
 
-test('depth changes scale while projection round trips on each plane', () => {
+test('depth changes scale while pitched projection round trips on each plane', () => {
   const camera = world.view(1, 1, false);
   for (const z of [-900, 0, 250]) {
     const point = world.project(camera, 681, 102, z);
     const local = world.unproject(camera, point.x, point.y, z);
     assert.ok(Math.hypot(local.x - 681, local.y - 102) < 1e-8);
-    assert.equal(Math.sign(point.k - 1), Math.sign(z));
   }
-  assert.deepEqual(world.project(camera, 0, 480, 0), {x:0,y:480,k:1});
+  const level = {...camera, pitch: 0};
+  for (const z of [-900, 0, 250]) {
+    assert.equal(Math.sign(world.project(level, 681, 102, z).k - 1), Math.sign(z));
+  }
+  assert.deepEqual(world.project(level, 0, 480, 0), {x:0,y:480,k:1});
   assert.deepEqual(world.view(1,1,true), world.view(0,0,true));
 });
 
@@ -119,9 +122,9 @@ test('background offset never exceeds the cropped image edges', () => {
   assert.equal(world.backgroundOffset(0, 24, 480, 480, false), 0);
 });
 
-test('scene roll follows vertical flight and respects reduced motion', () => {
-  assert.ok(world.flightSceneRoll(.8, false) > 0);
-  assert.ok(world.flightSceneRoll(-.8, false) < 0);
-  assert.equal(world.flightSceneRoll(1, true), 0);
-  assert.ok(Math.abs(world.flightSceneRoll(4, false)) <= 2.2 * Math.PI / 180);
+test('scene pitch follows vertical flight and respects reduced motion', () => {
+  assert.ok(world.flightScenePitch(.8, false) > 0);
+  assert.ok(world.flightScenePitch(-.8, false) < 0);
+  assert.equal(world.flightScenePitch(1, true), 0);
+  assert.ok(Math.abs(world.flightScenePitch(4, false)) <= 2.2 * Math.PI / 180);
 });
